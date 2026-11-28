@@ -347,9 +347,9 @@ export default function BannerManager({ initialBanners, initialPoints }) {
                 <PhotoBox
                   icon={Smartphone}
                   title="Mobile Photo"
-                  hint="Upright, about 1024 × 1536 px."
+                  hint="1080 × 1350 px (4:5). Phones fit it to the screen, so the lower part may be cut or faded."
                   value={banner.mobile_image}
-                  shape="mx-auto aspect-[2/3] max-w-[180px]"
+                  shape="mx-auto aspect-[4/5] max-w-[200px]"
                   folder="sinetero/hero-mobile"
                   onChange={(url) => set('mobile_image', url)}
                   onError={uploadFailed}

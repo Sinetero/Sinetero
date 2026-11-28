@@ -34,7 +34,7 @@ export default function HeroPreview() {
   }, [])
 
   return (
-    <div ref={box} className="bg-ink">
+    <div ref={box} className="bg-ink max-md:[&>section]:min-h-[760px]">
       {data && <Hero banners={[data.banner]} points={data.points} />}
     </div>
   )
