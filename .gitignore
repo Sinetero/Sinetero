@@ -1,0 +1,19 @@
+# dependencies
+node_modules/
+
+# build output
+.next/
+out/
+build/
+
+# env files (secrets) - never commit
+.env
+.env*
+*.env
+
+# logs, caches, editors
+*.log
+.vercel
+.netlify
+.idea/
+.vscode/
