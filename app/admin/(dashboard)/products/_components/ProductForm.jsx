@@ -38,6 +38,9 @@ const TABS = [
 ]
 
 const BADGES = ['New Arrivals', 'Hot Bestseller', 'Trending', 'Exclusive']
+// Dropdown choice that opens the text box; never saved.
+const CUSTOM_BADGE = '__custom__'
+const MAX_BADGE = 24
 // These old category ids are badges now.
 const BADGE_CATEGORIES = ['new-arrivals', 'bestseller', 'trending', 'exclusive']
 
@@ -47,12 +50,12 @@ const money = (value) => `₹${Number(value || 0).toLocaleString('en-IN')}`
 function savedBadge(badge) {
   if (!badge) return ''
   const value = badge.trim().toLowerCase()
-  if (['new', 'new arrival', 'new arrivals'].includes(value)) return 'New Arrivals'
-  if (['hot', 'bestseller', 'hot bestseller', 'best seller'].includes(value)) {
+  if (['new', 'new arrivals'].includes(value)) return 'New Arrivals'
+  if (['hot', 'bestseller', 'hot bestseller'].includes(value)) {
     return 'Hot Bestseller'
   }
-  if (['trending', 'on fire'].includes(value)) return 'Trending'
-  if (['exclusive', 'limited', 'limited edition'].includes(value)) return 'Exclusive'
+  if (value === 'trending') return 'Trending'
+  if (value === 'exclusive') return 'Exclusive'
   return badge
 }
 
@@ -129,6 +132,9 @@ export default function ProductForm({
   const [price, setPrice] = useState(product?.price?.toString() || '')
   const [mrp, setMrp] = useState(product?.oldPrice?.toString() || '')
   const [badge, setBadge] = useState(() => savedBadge(product?.badge))
+  const [customBadge, setCustomBadge] = useState(
+    () => Boolean(badge) && !BADGES.includes(badge)
+  )
   const [imageUrl, setImageUrl] = useState(product?.featured_image_url || null)
   const [publicId, setPublicId] = useState(null)
   const [uploading, setUploading] = useState(false)
@@ -304,7 +310,7 @@ export default function ProductForm({
                       value={audience}
                       onChange={setAudience}
                       options={[
-                        { value: '', label: 'Men, Women or Kids' },
+                        { value: '', label: 'Select who it is for' },
                         ...AUDIENCES.map(([value, label]) => ({ value, label })),
                       ]}
                     />
@@ -579,21 +585,34 @@ export default function ProductForm({
                 <label htmlFor="product-badge" className={LABEL}>
                   Badge
                 </label>
+                <input type="hidden" name="badge" value={badge} />
                 <Dropdown
                   id="product-badge"
-                  name="badge"
                   label="Badge"
-                  value={badge}
-                  onChange={setBadge}
-                  // A badge typed in earlier stays selectable.
+                  value={customBadge ? CUSTOM_BADGE : badge}
+                  onChange={(value) => {
+                    setCustomBadge(value === CUSTOM_BADGE)
+                    setBadge(value === CUSTOM_BADGE ? '' : value)
+                  }}
                   options={[
                     { value: '', label: 'No badge' },
-                    ...(badge && !BADGES.includes(badge) ? [badge, ...BADGES] : BADGES).map((value) => ({
-                      value,
-                      label: value,
-                    })),
+                    ...BADGES.map((value) => ({ value, label: value })),
+                    { value: CUSTOM_BADGE, label: 'Custom badge' },
                   ]}
                 />
+                {customBadge && (
+                  <input
+                    type="text"
+                    aria-label="Custom badge text"
+                    value={badge}
+                    maxLength={MAX_BADGE}
+                    onChange={(e) => setBadge(e.target.value)}
+                    // Enter must not save the whole product from here.
+                    onKeyDown={(e) => e.key === 'Enter' && e.preventDefault()}
+                    placeholder="e.g. Winter Special"
+                    className={`${INPUT} mt-2 h-11`}
+                  />
+                )}
               </div>
             </div>
           </aside>

@@ -203,7 +203,8 @@ export async function sendEmailOtp(email, mode, fullName) {
     const profile = await findProfileByEmail(admin, address)
 
     if (isRegister && profile) {
-      return { error: 'An account with this email already exists. Please log in.' }
+      // The flag lets checkout send the customer to the login page.
+      return { error: 'An account with this email already exists. Please log in.', accountExists: true }
     }
     // Same answer whether or not the account exists, and no code for admins:
     // admins sign in with a password on /admin/login only.

@@ -88,7 +88,7 @@ export default function AdminSidebar() {
         </div>
 
         {/* Menu */}
-        <nav aria-label="Admin" className="no-scrollbar flex-1 overflow-y-auto px-3 py-3">
+        <nav aria-label="Admin" className="sidebar-scroll min-h-0 flex-1 overflow-y-auto px-3 py-3">
           {mounted &&
             ADMIN_NAV.map((group, index) => {
               // The group of the open page never hides it.

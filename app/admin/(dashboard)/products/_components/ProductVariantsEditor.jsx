@@ -59,6 +59,10 @@ export function extractColorFromVariant(value) {
   return null
 }
 
+// A cell in the quick add rows.
+const CELL =
+  'block w-full min-w-0 rounded-lg border border-cream-line bg-white px-2 py-2 text-sm text-ink focus:border-gold-bright focus:outline-none'
+
 export function ProductVariantsEditor({ productId, variants, colorName, audience }) {
   // Adults also get XS in the quick add form; kids sizes go by age.
   const standardSizes = audience === 'kids' ? sizesFor(audience) : ['XS', ...sizesFor(audience)]
@@ -114,18 +118,10 @@ export function ProductVariantsEditor({ productId, variants, colorName, audience
       .filter(Boolean)
   })()
 
-  // Automatically update active tab based on view state
+  // A renamed or removed colour must not leave the list filtered by it
   useEffect(() => {
-    if (productColors.length > 0) {
-      if (isAdding) {
-        setActiveTab('General')
-      } else {
-        setActiveTab('All')
-      }
-    } else {
-      setActiveTab('All')
-    }
-  }, [isAdding, colorName])
+    setActiveTab('All')
+  }, [colorName])
 
   // Filter variants for display based on active color tab
   const displayedVariants = variantsList.filter((v) => {
@@ -145,151 +141,76 @@ export function ProductVariantsEditor({ productId, variants, colorName, audience
 
   // Bulk Add Form State
   const [bulkData, setBulkData] = useState([])
+  // Colours the rows in the add form are saved for
+  const [chosenColors, setChosenColors] = useState([])
 
+  // Sets one stock number on the sizes already saved
   const handleApplyShortcutStock = async (stockStr) => {
     const val = Math.max(0, parseInt(stockStr || '0', 10) || 0)
     setShortcutStock(val.toString())
-
-    // 1. If currently in bulk add mode:
-    if (isAdding) {
-      setBulkData((prev) =>
-        prev.map((row) => ({
-          ...row,
-          stock_quantity: val.toString(),
-        }))
+    setIsUpdatingStock(true)
+    setVariantsList((prev) =>
+      prev.map((v) =>
+        activeTab === 'All' || variantBelongsToColor(v.variant_name, activeTab)
+          ? { ...v, stock_quantity: val }
+          : v
       )
-      setStockSuccessMsg(`Applied ${val} stock to all size options in the form!`)
-      setTimeout(() => setStockSuccessMsg(''), 3000)
-      return
-    }
+    )
 
-    // 2. If no variants exist yet and not in adding mode:
-    if (variantsList.length === 0 && !isAdding) {
-      const defaultPrefix = activeTab !== 'All' && activeTab !== 'General' ? `${activeTab} - ` : ''
-      setBulkData(
-        standardSizes.map((size) => ({
-          id: crypto.randomUUID(),
-          variant_name: defaultPrefix ? `${defaultPrefix}${size}` : size,
-          price: '',
-          original_price: '',
-          stock_quantity: val.toString(),
-          is_active: true,
-        }))
+    try {
+      const result = await bulkUpdateVariantsStock(
+        productId,
+        val,
+        activeTab === 'All' ? null : activeTab
       )
-      setIsAdding(true)
-      setEditingId(null)
-      setStockSuccessMsg(`Started with standard sizes set to ${val} stock!`)
-      setTimeout(() => setStockSuccessMsg(''), 3500)
-      return
-    }
-
-    // 3. If variants exist in database:
-    if (variantsList.length > 0) {
-      setIsUpdatingStock(true)
-      setVariantsList((prev) =>
-        prev.map((v) => {
-          if (activeTab === 'All' || variantBelongsToColor(v.variant_name, activeTab)) {
-            return { ...v, stock_quantity: val }
-          }
-          return v
-        })
-      )
-
-      try {
-        const result = await bulkUpdateVariantsStock(
-          productId,
-          val,
-          activeTab === 'All' ? null : activeTab
+      if (result.error) {
+        alert(`Error updating stock: ${result.error}`)
+      } else {
+        setStockSuccessMsg(
+          `All ${activeTab === 'All' ? 'sizes' : `${activeTab} sizes`} updated to ${val} stock in database!`
         )
-        if (result.error) {
-          alert(`Error updating stock: ${result.error}`)
-        } else {
-          setStockSuccessMsg(
-            `All ${activeTab === 'All' ? 'sizes' : `${activeTab} sizes`} updated to ${val} stock in database!`
-          )
-          setTimeout(() => setStockSuccessMsg(''), 3000)
-        }
-      } catch (err) {
-        alert(`Failed to update stock: ${err.message}`)
-      } finally {
-        setIsUpdatingStock(false)
+        setTimeout(() => setStockSuccessMsg(''), 3000)
       }
+    } catch (err) {
+      alert(`Failed to update stock: ${err.message}`)
+    } finally {
+      setIsUpdatingStock(false)
     }
   }
+
+  const newRow = (size, from) => ({
+    id: crypto.randomUUID(),
+    variant_name: size,
+    price: from ? String(from.price) : '',
+    original_price: from?.original_price ? String(from.original_price) : '',
+    stock_quantity: from ? String(from.stock_quantity) : '10',
+    is_active: from ? from.is_active : true,
+  })
 
   const initializeBulkForm = () => {
-    // Start bulk form with standard sizes using shortcut stock (default 10)
-    const stockToUse = shortcutStock || '10'
-    setBulkData(
-      standardSizes.map((size) => ({
-        id: crypto.randomUUID(),
-        variant_name: size,
-        price: '',
-        original_price: '',
-        stock_quantity: stockToUse,
-        is_active: true,
-      }))
-    )
+    // Filled in from a size saved without a colour. Colour sizes are not copied,
+    // so one colour's price or stock is never written over another's by accident.
+    const plain = (size) =>
+      variantsList.find(
+        (v) =>
+          !extractColorFromVariant(v.variant_name) &&
+          v.variant_name.toLowerCase() === size.toLowerCase()
+      )
+    setBulkData(standardSizes.map((size) => newRow(size, plain(size))))
+    setChosenColors(productColors)
     setIsAdding(true)
     setEditingId(null)
-    setActiveTab(productColors.length > 0 ? 'General' : 'All')
-  }
-
-  const handleApplyToAllColors = () => {
-    // Get general template rows (rows that do not contain any of the color names)
-    const generalRows = bulkData.filter((row) => {
-      return !productColors.some((color) => variantBelongsToColor(row.variant_name, color))
-    })
-
-    // Filter out template rows that are empty (no price filled)
-    const activeTemplates = generalRows.filter((r) => r.price.trim() !== '')
-
-    if (activeTemplates.length === 0) {
-      alert('Please fill in at least one size with a price first.')
-      return
-    }
-
-    // Generate color-specific combinations
-    const newCombinations = []
-    productColors.forEach((color) => {
-      activeTemplates.forEach((tpl) => {
-        newCombinations.push({
-          id: crypto.randomUUID(),
-          variant_name: `${color} - ${tpl.variant_name}`,
-          price: tpl.price,
-          original_price: tpl.original_price,
-          stock_quantity: tpl.stock_quantity,
-          is_active: tpl.is_active,
-        })
-      })
-    })
-
-    // Update bulk data, keeping the general templates plus the new generated combinations
-    setBulkData((prev) => {
-      // Remove any existing rows that start with color names to avoid duplicates
-      const filteredPrev = prev.filter((r) => {
-        return !productColors.some((color) => variantBelongsToColor(r.variant_name, color))
-      })
-      return [...filteredPrev, ...newCombinations]
-    })
-
-    // Switch tab to first color to let them review
-    setActiveTab(productColors[0] || 'All')
+    setActiveTab('All')
   }
 
   const addCustomSizeRow = () => {
-    const defaultPrefix = activeTab !== 'All' && activeTab !== 'General' ? `${activeTab} - ` : ''
-    setBulkData((prev) => [
-      ...prev,
-      {
-        id: crypto.randomUUID(),
-        variant_name: defaultPrefix,
-        price: '',
-        original_price: '',
-        stock_quantity: shortcutStock || '10',
-        is_active: true,
-      },
-    ])
+    setBulkData((prev) => [...prev, newRow('')])
+  }
+
+  const toggleColor = (color) => {
+    setChosenColors((prev) =>
+      prev.includes(color) ? prev.filter((c) => c !== color) : [...prev, color]
+    )
   }
 
   const removeBulkRow = (id) => {
@@ -392,32 +313,40 @@ export function ProductVariantsEditor({ productId, variants, colorName, audience
     })
   }
 
+  // Only rows with a size and a price are saved
+  const filledRows = bulkData.filter(
+    (r) => r.variant_name.trim() !== '' && String(r.price).trim() !== ''
+  )
+  const targetColors = productColors.filter((color) => chosenColors.includes(color))
+  const saveCount = filledRows.length * (productColors.length ? targetColors.length : 1)
+  const hasPlainSizes =
+    productColors.length > 0 && variantsList.some((v) => !extractColorFromVariant(v.variant_name))
+
   const handleBulkSubmit = (e) => {
     e.preventDefault()
 
-    // Filter out rows that are completely empty or missing required fields
-    const validRows = bulkData.filter((r) => r.variant_name.trim() !== '' && r.price.trim() !== '')
-
-    if (validRows.length === 0) {
-      alert('Please fill in at least one size option with a name and price.')
+    if (filledRows.length === 0) {
+      alert('Please enter a price for at least one size.')
+      return
+    }
+    if (productColors.length > 0 && targetColors.length === 0) {
+      alert('Please tick at least one colour.')
       return
     }
 
-    const colorSpecificRows = validRows.filter((row) =>
-      productColors.some((color) => variantBelongsToColor(row.variant_name, color))
-    )
-    const rowsToSave =
-      productColors.length > 0 && colorSpecificRows.length > 0 ? colorSpecificRows : validRows
-
-    startTransition(async () => {
-      const formattedVariants = rowsToSave.map((r) => ({
-        variant_name: r.variant_name,
+    // Saved as "Colour - Size", one for every ticked colour
+    const colors = productColors.length > 0 ? targetColors : [null]
+    const formattedVariants = colors.flatMap((color) =>
+      filledRows.map((r) => ({
+        variant_name: color ? `${color} - ${r.variant_name.trim()}` : r.variant_name.trim(),
         price: parseFloat(r.price),
         original_price: r.original_price ? parseFloat(r.original_price) : null,
         stock_quantity: parseInt(r.stock_quantity || '0', 10),
         is_active: r.is_active,
       }))
+    )
 
+    startTransition(async () => {
       const result = await bulkCreateProductVariants(productId, formattedVariants)
 
       if (result.error) {
@@ -446,129 +375,104 @@ export function ProductVariantsEditor({ productId, variants, colorName, audience
         )}
       </div>
 
-      {/* ─── QUICK STOCK SHORTCUT BAR (AT STARTING) ────────────────── */}
-      <div className="p-3 sm:p-3.5 rounded-xl bg-gradient-to-r from-[#FAF9F8] via-white to-amber-50/20 border border-stone-200/90 shadow-2xs space-y-2">
-        <div className="flex flex-col flex-wrap justify-between gap-4">
-          <div className="flex items-center gap-2 w-full">
-            <div className="w-7 h-7 rounded-lg bg-[#FDB714]/10 text-[#9A6400] flex items-center justify-center shrink-0">
-              <Zap className="w-4 h-4" />
-            </div>
-            <div className="min-w-0">
-              <div className="flex items-center gap-1.5">
-                <span className="text-xs font-bold text-stone-900">Stock Shortcut (Bulk Set)</span>
-                <span className="text-[10px] font-black uppercase tracking-wider px-1.5 py-0.5 rounded bg-amber-100 text-amber-800 shrink-0">
-                  Instant
-                </span>
+      {/* Stock shortcut, for sizes already saved */}
+      {!isAdding && variantsList.length > 0 && (
+        <div className="p-3 sm:p-3.5 rounded-xl bg-gradient-to-r from-[#FAF9F8] via-white to-amber-50/20 border border-stone-200/90 shadow-2xs space-y-2">
+          <div className="flex flex-col flex-wrap justify-between gap-4">
+            <div className="flex items-center gap-2 w-full">
+              <div className="w-7 h-7 rounded-lg bg-[#FDB714]/10 text-[#9A6400] flex items-center justify-center shrink-0">
+                <Zap className="w-4 h-4" />
+              </div>
+              <div className="min-w-0">
+                <div className="flex items-center gap-1.5">
+                  <span className="text-xs font-bold text-stone-900">Stock Shortcut (Bulk Set)</span>
+                  <span className="text-[10px] font-black uppercase tracking-wider px-1.5 py-0.5 rounded bg-amber-100 text-amber-800 shrink-0">
+                    Instant
+                  </span>
+                </div>
               </div>
             </div>
-          </div>
 
-          {/* Quick presets + input + Apply button */}
-          <div className="flex items-center gap-1.5 flex-wrap sm:flex-nowrap justify-between">
-            <div className="flex items-center gap-1 bg-white border border-stone-200 rounded-lg px-2 py-1 shadow-2xs">
-              <span className="text-[10.5px] font-bold text-stone-500 uppercase tracking-wider">
-                Stock:
-              </span>
-              <input
-                type="number"
-                min="0"
-                value={shortcutStock}
-                onChange={(e) => setShortcutStock(e.target.value)}
-                onKeyDown={(e) => {
-                  if (e.key === 'Enter') {
-                    e.preventDefault()
-                    handleApplyShortcutStock(shortcutStock)
-                  }
-                }}
-                className="w-12 text-xs font-black text-center text-stone-900 bg-transparent focus:outline-none"
-                placeholder="10"
-              />
-            </div>
+            {/* Quick presets + input + Apply button */}
+            <div className="flex items-center gap-1.5 flex-wrap sm:flex-nowrap justify-between">
+              <div className="flex items-center gap-1 bg-white border border-stone-200 rounded-lg px-2 py-1 shadow-2xs">
+                <span className="text-[10.5px] font-bold text-stone-500 uppercase tracking-wider">
+                  Stock:
+                </span>
+                <input
+                  type="number"
+                  min="0"
+                  value={shortcutStock}
+                  onChange={(e) => setShortcutStock(e.target.value)}
+                  onKeyDown={(e) => {
+                    if (e.key === 'Enter') {
+                      e.preventDefault()
+                      handleApplyShortcutStock(shortcutStock)
+                    }
+                  }}
+                  className="w-12 text-xs font-black text-center text-stone-900 bg-transparent focus:outline-none"
+                  placeholder="10"
+                />
+              </div>
 
-            {/* Presets */}
-            <div className="flex items-center gap-1">
-              {['5', '10', '20', '50'].map((preset) => (
-                <button
-                  key={preset}
-                  type="button"
-                  onClick={() => handleApplyShortcutStock(preset)}
-                  disabled={isPending || isUpdatingStock}
-                  className="text-[11px] font-bold px-2 py-1 rounded-md bg-stone-100 hover:bg-stone-200 text-stone-700 transition-colors cursor-pointer"
-                  title={`Apply ${preset} stock to all sizes`}
-                >
-                  {preset}
-                </button>
-              ))}
-            </div>
+              {/* Presets */}
+              <div className="flex items-center gap-1">
+                {['5', '10', '20', '50'].map((preset) => (
+                  <button
+                    key={preset}
+                    type="button"
+                    onClick={() => handleApplyShortcutStock(preset)}
+                    disabled={isPending || isUpdatingStock}
+                    className="text-[11px] font-bold px-2 py-1 rounded-md bg-stone-100 hover:bg-stone-200 text-stone-700 transition-colors cursor-pointer"
+                    title={`Apply ${preset} stock to all sizes`}
+                  >
+                    {preset}
+                  </button>
+                ))}
+              </div>
 
-            <button
-              type="button"
-              onClick={() => handleApplyShortcutStock(shortcutStock)}
-              disabled={isPending || isUpdatingStock}
-              className="px-3 py-1.5 bg-[#0B1727] hover:bg-black text-white text-xs font-bold rounded-lg transition-colors shadow-xs flex items-center gap-1.5 cursor-pointer shrink-0"
-            >
-              {isUpdatingStock ? (
-                <Loader2 className="w-3.5 h-3.5 animate-spin" />
-              ) : (
-                <Check className="w-3.5 h-3.5 text-emerald-400" />
-              )}
-              <span>Apply to All</span>
-            </button>
-          </div>
-        </div>
-
-        {stockSuccessMsg && (
-          <div className="text-[11px] font-bold text-emerald-700 bg-emerald-50 border border-emerald-200/80 px-2.5 py-1 rounded-md flex items-center gap-1.5">
-            <Check className="w-3.5 h-3.5 text-emerald-600" />
-            <span>{stockSuccessMsg}</span>
-          </div>
-        )}
-      </div>
-
-      {/* Color Filter Tabs */}
-      {productColors.length > 0 && (
-        <div className="flex flex-wrap items-center gap-2 border-b border-cream-line pb-3">
-          {!isAdding && (
-            <button
-              type="button"
-              onClick={() => setActiveTab('All')}
-              className={`px-3 py-1.5 text-xs font-semibold rounded-lg transition-all ${
-                activeTab === 'All' ? 'bg-panel text-ink' : 'text-ink/60 hover:bg-panel2'
-              }`}
-            >
-              All Sizes ({variantsList.length})
-            </button>
-          )}
-
-          {isAdding && (
-            <button
-              type="button"
-              onClick={() => setActiveTab('General')}
-              className={`px-3 py-1.5 text-xs font-semibold rounded-lg transition-all ${
-                activeTab === 'General' ? 'bg-panel text-ink' : 'text-ink/60 hover:bg-panel2'
-              }`}
-            >
-              General Template
-            </button>
-          )}
-
-          {productColors.map((color) => {
-            const count = isAdding
-              ? bulkData.filter((v) => variantBelongsToColor(v.variant_name, color)).length
-              : variantsList.filter((v) => variantBelongsToColor(v.variant_name, color)).length
-            return (
               <button
-                key={color}
                 type="button"
-                onClick={() => setActiveTab(color)}
-                className={`px-3 py-1.5 text-xs font-semibold rounded-lg transition-all ${
-                  activeTab === color ? 'bg-panel text-ink' : 'text-ink/60 hover:bg-panel2'
-                }`}
+                onClick={() => handleApplyShortcutStock(shortcutStock)}
+                disabled={isPending || isUpdatingStock}
+                className="px-3 py-1.5 bg-[#0B1727] hover:bg-black text-white text-xs font-bold rounded-lg transition-colors shadow-xs flex items-center gap-1.5 cursor-pointer shrink-0"
               >
-                {color} ({count})
+                {isUpdatingStock ? (
+                  <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                ) : (
+                  <Check className="w-3.5 h-3.5 text-emerald-400" />
+                )}
+                <span>Apply to All</span>
               </button>
-            )
-          })}
+            </div>
+          </div>
+
+          {stockSuccessMsg && (
+            <div className="text-[11px] font-bold text-emerald-700 bg-emerald-50 border border-emerald-200/80 px-2.5 py-1 rounded-md flex items-center gap-1.5">
+              <Check className="w-3.5 h-3.5 text-emerald-600" />
+              <span>{stockSuccessMsg}</span>
+            </div>
+          )}
+        </div>
+      )}
+
+      {/* Color Filter Tabs: they filter the saved list */}
+      {!isAdding && productColors.length > 0 && variantsList.length > 0 && (
+        <div className="flex flex-wrap items-center gap-2 border-b border-cream-line pb-3">
+          {['All', ...productColors].map((color) => (
+            <button
+              key={color}
+              type="button"
+              onClick={() => setActiveTab(color)}
+              className={`px-3 py-1.5 text-xs font-semibold rounded-lg transition-all ${
+                activeTab === color ? 'bg-ink text-white' : 'text-ink/60 hover:bg-panel2'
+              }`}
+            >
+              {color === 'All'
+                ? `All Sizes (${variantsList.length})`
+                : `${color} (${variantsList.filter((v) => variantBelongsToColor(v.variant_name, color)).length})`}
+            </button>
+          ))}
         </div>
       )}
 
@@ -686,167 +590,137 @@ export function ProductVariantsEditor({ productId, variants, colorName, audience
       {isAdding && (
         <form
           onSubmit={handleBulkSubmit}
-          className="bg-cream-deep p-5 rounded-xl border border-cream-line shadow-sm"
+          className="rounded-xl border border-cream-line bg-cream-deep p-3 shadow-sm sm:p-4"
         >
-          <div className="flex items-center justify-between mb-4 pb-3 border-b border-cream-line">
-            <div>
+          <div className="mb-4 flex flex-wrap items-center justify-between gap-3 border-b border-cream-line pb-3">
+            <div className="min-w-0 flex-1">
               <h4 className="text-sm font-bold text-ink/80">Quick Add Size Options</h4>
               <p className="text-xs text-ink/60 mt-1">
-                Fill in the prices and stock for the standard sizes, or add custom ones.
+                Fill in the prices, then press Save.
               </p>
             </div>
             <button
               type="button"
               onClick={addCustomSizeRow}
-              className="inline-flex items-center px-3 py-1.5 text-xs font-medium text-indigo-700 bg-indigo-50 border border-indigo-200 rounded-md hover:bg-indigo-100 transition-colors"
+              className="inline-flex shrink-0 items-center whitespace-nowrap rounded-lg border border-cream-line bg-white px-3 py-2 text-xs font-bold text-ink transition-colors hover:border-gold-bright"
             >
               <Plus className="w-3.5 h-3.5 mr-1.5" />
               Add Custom Size
             </button>
           </div>
 
-          {activeTab === 'General' && productColors.length > 0 && (
-            <div className="bg-indigo-50 border border-indigo-150 rounded-xl p-4 mb-4 flex items-center justify-between">
-              <div>
-                <h5 className="text-xs font-bold text-indigo-900">Apply to All Colors</h5>
-                <p className="text-[11px] text-indigo-700 mt-0.5">
-                  Fill in the sizes below once, then click Apply to automatically generate these for
-                  all colors ({productColors.join(', ')}).
-                </p>
+          {productColors.length > 0 && (
+            <div className="mb-4 rounded-xl border border-cream-line bg-white p-3">
+              <p className="text-xs font-bold text-ink">1. Which colours?</p>
+              <div className="mt-2 flex flex-wrap gap-2">
+                {productColors.map((color) => (
+                  <label
+                    key={color}
+                    className="flex cursor-pointer items-center gap-2 rounded-lg border border-cream-line px-3 py-2 text-xs font-bold text-ink"
+                  >
+                    <input
+                      type="checkbox"
+                      checked={chosenColors.includes(color)}
+                      onChange={() => toggleColor(color)}
+                      className="h-4 w-4 cursor-pointer"
+                    />
+                    {color}
+                  </label>
+                ))}
               </div>
-              <button
-                type="button"
-                onClick={handleApplyToAllColors}
-                className="admin-primary-action px-4 py-2 text-xs rounded-lg"
-              >
-                Apply for All Colors
-              </button>
+              <p className="mt-2 text-[11px] text-ink/60">
+                The sizes below are saved for every ticked colour. If one colour has a different
+                price, tick only that colour and save it separately.
+              </p>
+              {hasPlainSizes && (
+                <p className="mt-2 text-[11px] font-semibold text-red-600">
+                  Sizes without a colour are already saved. After saving colour sizes, delete those
+                  from the list below.
+                </p>
+              )}
             </div>
           )}
 
-          <div className="space-y-3">
-            {/* Headers */}
-            <div className="hidden md:grid grid-cols-12 gap-3 px-2">
-              <div className="col-span-3 text-xs font-semibold text-ink/60 uppercase tracking-wider">
-                Size Name
-              </div>
-              <div className="col-span-2 text-xs font-semibold text-ink/60 uppercase tracking-wider">
-                Price (₹)*
-              </div>
-              <div className="col-span-2 text-xs font-semibold text-ink/60 uppercase tracking-wider">
-                Old Price
-              </div>
-              <div className="col-span-2 text-xs font-semibold text-ink/60 uppercase tracking-wider">
-                Stock*
-              </div>
-              <div className="col-span-2 text-xs font-semibold text-ink/60 uppercase tracking-wider text-center">
-                Active
-              </div>
-              <div className="col-span-1"></div>
+          <p className="mb-2 text-xs font-bold text-ink">
+            {productColors.length > 0 ? '2. ' : ''}Price and stock for each size. A size with no
+            price is not saved.
+          </p>
+
+          <div className="space-y-2">
+            <div className="variant-grid px-2 text-[10px] font-bold uppercase tracking-wide text-ink/60">
+              <span>Size</span>
+              <span>Price (₹)*</span>
+              <span>Old price</span>
+              <span>Stock*</span>
+              <span className="text-center">Active</span>
+              <span />
             </div>
 
-            {/* Rows */}
-            {bulkData
-              .filter((row) => {
-                if (activeTab === 'General') {
-                  return !productColors.some((color) =>
-                    variantBelongsToColor(row.variant_name, color)
-                  )
-                }
-                if (activeTab === 'All') return true
-                return variantBelongsToColor(row.variant_name, activeTab)
-              })
-              .map((row) => (
-                <div
-                  key={row.id}
-                  className="grid grid-cols-1 md:grid-cols-12 gap-3 bg-panel p-3 md:p-2 rounded-lg border border-cream-line shadow-sm items-center"
+            {bulkData.map((row) => (
+              <div
+                key={row.id}
+                className="variant-grid rounded-xl border border-cream-line bg-white p-2"
+              >
+                <input
+                  type="text"
+                  aria-label="Size name"
+                  value={row.variant_name}
+                  onChange={(e) => updateBulkRow(row.id, 'variant_name', e.target.value)}
+                  className={`${CELL} font-bold`}
+                  placeholder={audience === 'kids' ? '4-5Y' : 'M'}
+                />
+                <input
+                  type="number"
+                  step="0.01"
+                  min="0"
+                  aria-label="Price"
+                  value={row.price}
+                  onChange={(e) => updateBulkRow(row.id, 'price', e.target.value)}
+                  className={CELL}
+                  placeholder="0.00"
+                />
+                <input
+                  type="number"
+                  step="0.01"
+                  min="0"
+                  aria-label="Old price (optional)"
+                  value={row.original_price}
+                  onChange={(e) => updateBulkRow(row.id, 'original_price', e.target.value)}
+                  className={CELL}
+                  placeholder="Optional"
+                />
+                <input
+                  type="number"
+                  min="0"
+                  aria-label="Stock"
+                  value={row.stock_quantity}
+                  onChange={(e) => updateBulkRow(row.id, 'stock_quantity', e.target.value)}
+                  className={CELL}
+                />
+                <input
+                  type="checkbox"
+                  aria-label="Active"
+                  checked={row.is_active}
+                  onChange={(e) => updateBulkRow(row.id, 'is_active', e.target.checked)}
+                  className="h-4 w-4 cursor-pointer justify-self-center rounded border-cream-line"
+                />
+                <button
+                  type="button"
+                  onClick={() => removeBulkRow(row.id)}
+                  className="justify-self-center rounded-md p-1.5 text-ink/40 transition-colors hover:bg-red-50 hover:text-red-500"
+                  title="Remove Size"
+                  aria-label="Remove size"
                 >
-                  <div className="md:col-span-3">
-                    <label className="block text-xs font-medium text-ink/60 md:hidden mb-1">
-                      Size Name
-                    </label>
-                    <input
-                      type="text"
-                      value={extractSizeOnly(row.variant_name)}
-                      onChange={(e) => {
-                        const colorPrefix = extractColorFromVariant(row.variant_name)
-                        const val = e.target.value.trim()
-                        updateBulkRow(
-                          row.id,
-                          'variant_name',
-                          colorPrefix ? `${colorPrefix} - ${val}` : val
-                        )
-                      }}
-                      className="block w-full rounded-md border-cream-line shadow-sm focus:border-indigo-500 focus:ring-indigo-500 sm:text-sm px-3 py-2 border font-bold text-ink"
-                      placeholder={audience === 'kids' ? 'e.g. 4-5Y' : 'e.g. M, L, XL'}
-                    />
-                  </div>
-                  <div className="md:col-span-2">
-                    <label className="block text-xs font-medium text-ink/60 md:hidden mb-1">
-                      Price
-                    </label>
-                    <input
-                      type="number"
-                      step="0.01"
-                      min="0"
-                      value={row.price}
-                      onChange={(e) => updateBulkRow(row.id, 'price', e.target.value)}
-                      className="block w-full rounded-md border-cream-line shadow-sm focus:border-indigo-500 focus:ring-indigo-500 sm:text-sm px-3 py-2 border"
-                      placeholder="0.00"
-                    />
-                  </div>
-                  <div className="md:col-span-2">
-                    <label className="block text-xs font-medium text-ink/60 md:hidden mb-1">
-                      Old Price
-                    </label>
-                    <input
-                      type="number"
-                      step="0.01"
-                      min="0"
-                      value={row.original_price}
-                      onChange={(e) => updateBulkRow(row.id, 'original_price', e.target.value)}
-                      className="block w-full rounded-md border-cream-line shadow-sm focus:border-indigo-500 focus:ring-indigo-500 sm:text-sm px-3 py-2 border"
-                      placeholder="Optional"
-                    />
-                  </div>
-                  <div className="md:col-span-2">
-                    <label className="block text-xs font-medium text-ink/60 md:hidden mb-1">
-                      Stock
-                    </label>
-                    <input
-                      type="number"
-                      min="0"
-                      value={row.stock_quantity}
-                      onChange={(e) => updateBulkRow(row.id, 'stock_quantity', e.target.value)}
-                      className="block w-full rounded-md border-cream-line shadow-sm focus:border-indigo-500 focus:ring-indigo-500 sm:text-sm px-3 py-2 border"
-                    />
-                  </div>
-                  <div className="md:col-span-2 flex justify-start md:justify-center items-center mt-2 md:mt-0">
-                    <label className="flex items-center cursor-pointer">
-                      <input
-                        type="checkbox"
-                        checked={row.is_active}
-                        onChange={(e) => updateBulkRow(row.id, 'is_active', e.target.checked)}
-                        className="rounded border-cream-line text-indigo-600 focus:ring-indigo-500 w-4 h-4"
-                      />
-                      <span className="ml-2 text-sm text-ink/60 md:hidden">Active</span>
-                    </label>
-                  </div>
-                  <div className="md:col-span-1 flex justify-end">
-                    <button
-                      type="button"
-                      onClick={() => removeBulkRow(row.id)}
-                      className="text-ink/40 hover:text-red-500 transition-colors p-1.5 rounded-md hover:bg-red-50"
-                      title="Remove Size"
-                    >
-                      <Trash2 className="w-4 h-4" />
-                    </button>
-                  </div>
-                </div>
-              ))}
+                  <Trash2 className="h-4 w-4" />
+                </button>
+              </div>
+            ))}
           </div>
 
-          <div className="flex justify-end gap-3 mt-6 pt-4 border-t border-cream-line">
+          <div className="flex flex-wrap items-center justify-end gap-3 mt-6 pt-4 border-t border-cream-line">
+            <p className="mr-auto text-xs font-semibold text-ink/60">
+              {saveCount} {saveCount === 1 ? 'size option' : 'size options'} will be saved
+            </p>
             <button
               type="button"
               onClick={resetForm}
@@ -861,7 +735,7 @@ export function ProductVariantsEditor({ productId, variants, colorName, audience
               className="admin-primary-action px-6 py-2 text-sm rounded-md"
             >
               {isPending && <Loader2 className="w-4 h-4 mr-2 animate-spin" />}
-              Save All Sizes
+              Save Sizes
             </button>
           </div>
         </form>

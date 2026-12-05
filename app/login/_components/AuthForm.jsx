@@ -9,6 +9,7 @@ import {
   registerWithoutOtp,
 } from '@/actions/auth'
 import { saveRememberChoice } from '@/lib/rememberMe'
+import { readCheckoutResume } from '@/lib/checkoutResume'
 import { safeRedirectPath } from '@/lib/validation'
 import { MOBILE_HINT, MOBILE_PATTERN, typedMobile } from '@/lib/contactFields'
 import {
@@ -51,6 +52,18 @@ export default function AuthForm({ redirectTo, initialError, initialSuccess }) {
   const [isBusy, setIsBusy] = useState(false)
   const [error, setError] = useState(initialError || '')
   const [success, setSuccess] = useState(initialSuccess || '')
+
+  // Sent here from checkout: fill in the email they typed there.
+  useEffect(() => {
+    if (redirectTo !== '/checkout') return
+    const email = readCheckoutResume()?.email?.trim().toLowerCase()
+    if (!email) return
+    setIdentifier(email)
+    setOtpIdentifier(email)
+    setSuccess(
+      'You already have an account. Log in to finish your order. No password? Use Sign in with Email OTP.'
+    )
+  }, [redirectTo])
 
   // Resend countdown timer
   useEffect(() => {

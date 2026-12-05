@@ -8,6 +8,14 @@ import { deleteFromImageKit, isImageKitConfigured } from '@/lib/imagekit'
 import { revalidatePath } from 'next/cache'
 import { redirect } from 'next/navigation'
 
+// Short text shown on the product card. Typed by the admin, so it is tidied.
+function cleanBadge(value) {
+  return String(value ?? '')
+    .replace(/\s+/g, ' ')
+    .trim()
+    .slice(0, 24)
+}
+
 function extractPublicId(url) {
   if (!url) return null
   if (url.includes('ik.imagekit.io')) {
@@ -168,7 +176,7 @@ export async function createProduct(_prevState, formData) {
   const seoTitle = formData.get('seo_title')
   const seoDescription = formData.get('seo_description')
   const seoKeywords = formData.get('seo_keywords')
-  const badge = formData.get('badge')
+  const badge = cleanBadge(formData.get('badge'))
   const colorName = formData.get('color_name')
   const isActive = formData.has('is_active_submitted')
     ? formData.get('is_active') === 'on' || formData.get('is_active') === 'true'
@@ -341,7 +349,7 @@ export async function updateProduct(_prevState, formData) {
   const seoTitle = formData.get('seo_title')
   const seoDescription = formData.get('seo_description')
   const seoKeywords = formData.get('seo_keywords')
-  const badge = formData.get('badge')
+  const badge = cleanBadge(formData.get('badge'))
   const colorName = formData.get('color_name')
   const isActive = formData.has('is_active_submitted')
     ? formData.get('is_active') === 'on' || formData.get('is_active') === 'true'

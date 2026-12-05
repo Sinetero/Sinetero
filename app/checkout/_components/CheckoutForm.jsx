@@ -3,7 +3,8 @@
 import { formatPrice, roundMoney } from '@/lib/store'
 import { absoluteLogoUrl } from '@/lib/brand'
 
-import React, { useState, useEffect, useTransition } from 'react'
+import React, { useState, useEffect, useRef, useTransition } from 'react'
+import { clearCheckoutResume, readCheckoutResume, saveCheckoutResume } from '@/lib/checkoutResume'
 import { useCart } from '@/context/CartContext'
 import { useToast } from '@/context/ToastContext'
 import { validateCoupon } from '@/actions/admin/coupons'
@@ -287,14 +288,28 @@ export default function CheckoutForm({
     }
   }, [isLoggedIn])
 
+  // What was typed before being sent to log in. A ref, so it is read only once.
+  const resumeRef = useRef(undefined)
+
   // Load user profile and default address from database if logged in
   useEffect(() => {
     if (isLoggedIn) {
+      if (resumeRef.current === undefined) {
+        resumeRef.current = readCheckoutResume()
+        clearCheckoutResume()
+      }
       getCurrentCustomerProfileForClient()
         .then((result) => {
-          if (result.profile) {
-            setProfile(result.profile)
+          const account = result.profile
+          if (!account) return
+          const typed = resumeRef.current
+          // Only for the same account the details were typed for.
+          if (typed?.email?.trim().toLowerCase() !== account.email?.toLowerCase()) {
+            setProfile(account)
+            return
           }
+          const filled = Object.fromEntries(Object.entries(typed).filter(([, value]) => value))
+          setProfile({ ...account, ...filled, email: account.email })
         })
         .catch((err) => console.error('Failed to load profile in checkout:', err))
     }
@@ -546,6 +561,13 @@ export default function CheckoutForm({
         setOtpPending(true)
         startTransition(async () => {
           const res = await sendEmailOtp(profile.email, 'REGISTER', profile.fullName)
+          if (res?.accountExists) {
+            // The button stays busy until the login page opens.
+            saveCheckoutResume(profile)
+            showToast(res.error, 'error')
+            setTimeout(() => window.location.assign('/login?redirect=/checkout'), 1500)
+            return
+          }
           setOtpPending(false)
           if (res?.error) {
             showToast(res.error, 'error')

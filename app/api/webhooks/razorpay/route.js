@@ -40,6 +40,9 @@ export async function POST(req) {
   const payment = event?.payload?.payment?.entity
   const orderEntity = event?.payload?.order?.entity
 
+  // So a working delivery is visible in the host's logs. Ids only, no customer details.
+  console.log('[Razorpay Webhook]: Received', type, payment?.order_id || orderEntity?.id || '')
+
   try {
     switch (type) {
       case 'payment.captured':
