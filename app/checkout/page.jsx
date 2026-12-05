@@ -1,5 +1,5 @@
 import { getShippingSettings } from '@/actions/admin/shipping'
-import { getCoupons } from '@/actions/admin/coupons'
+import { getCheckoutCoupons } from '@/actions/admin/coupons'
 import Header from '@/components/Header'
 import Footer from '@/components/Footer'
 import CheckoutForm from './_components/CheckoutForm'
@@ -18,8 +18,7 @@ export default async function CheckoutPage() {
   } = await supabase.auth.getUser()
 
   const shipping = await getShippingSettings()
-  const coupons = await getCoupons()
-  const hasCoupons = coupons.some((c) => c.is_active)
+  const coupons = await getCheckoutCoupons()
 
   return (
     <>
@@ -80,7 +79,7 @@ export default async function CheckoutPage() {
           <CheckoutForm
             shipping={shipping}
             isLoggedIn={!!user}
-            hasCoupons={hasCoupons}
+            coupons={coupons}
             razorpayEnabled={isRazorpayEnabled()}
           />
         </div>

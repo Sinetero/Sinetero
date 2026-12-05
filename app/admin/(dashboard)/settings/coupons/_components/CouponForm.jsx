@@ -19,6 +19,7 @@ const toForm = (coupon) => ({
   starts_on: toDateInput(coupon?.starts_at),
   ends_on: toDateInput(coupon?.expires_at),
   is_active: coupon?.is_active ?? true,
+  show_at_checkout: coupon?.show_at_checkout ?? false,
 })
 
 const money = (value) => `₹${Number(value).toLocaleString('en-IN')}`
@@ -201,6 +202,24 @@ export default function CouponForm({ coupon, onClose, onSaved }) {
               type="checkbox"
               checked={form.is_active}
               onChange={(e) => set('is_active', e.target.checked)}
+              disabled={saving}
+              className="peer sr-only"
+            />
+            <span
+              aria-hidden="true"
+              className="relative h-7 w-12 shrink-0 rounded-full bg-ink/25 transition-colors after:absolute after:left-1 after:top-1 after:h-5 after:w-5 after:rounded-full after:bg-white after:shadow after:transition-transform after:content-[''] peer-checked:bg-emerald-500 peer-checked:after:translate-x-5 peer-focus-visible:ring-4 peer-focus-visible:ring-gold-bright/40"
+            />
+          </label>
+
+          <label className="relative flex cursor-pointer items-center justify-between gap-4 rounded-2xl border border-cream-line bg-cream p-4">
+            <span>
+              <span className="block text-sm font-extrabold text-ink">Show at checkout</span>
+              <span className="block text-xs text-muted">Every shopper sees this code as a suggestion.</span>
+            </span>
+            <input
+              type="checkbox"
+              checked={form.show_at_checkout}
+              onChange={(e) => set('show_at_checkout', e.target.checked)}
               disabled={saving}
               className="peer sr-only"
             />

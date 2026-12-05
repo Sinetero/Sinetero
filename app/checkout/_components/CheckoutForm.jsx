@@ -177,7 +177,7 @@ function StepTitle({ icon: Icon, title, hint }) {
 export default function CheckoutForm({
   shipping,
   isLoggedIn,
-  hasCoupons = false,
+  coupons = [],
   razorpayEnabled = false,
 }) {
   const { cart, cartTotal, clearCart, updateQuantity, removeFromCart } = useCart()
@@ -399,16 +399,17 @@ export default function CheckoutForm({
   }, [cart, activeCoupon, couponCode, apiPaymentMethod])
 
   // Handle Coupon Apply
-  const handleApplyCoupon = async () => {
+  const handleApplyCoupon = async (code = couponCode) => {
     setCouponError('')
     setCouponSuccess('')
+    setCouponCode(code)
 
-    if (!couponCode.trim()) {
+    if (!code.trim()) {
       setCouponError('Please enter a coupon code.')
       return
     }
 
-    const res = await validateCoupon(couponCode, subtotal)
+    const res = await validateCoupon(code, subtotal)
     if (!res.success) {
       setCouponError(res.error || 'Invalid coupon code')
       setActiveCoupon(null)
@@ -795,6 +796,60 @@ export default function CheckoutForm({
     )
   }
 
+  // Coupons the dashboard marked to be suggested here
+  const renderCouponSuggestions = () => {
+    if (coupons.length === 0 || cart.length === 0) return null
+
+    return (
+      <div className="space-y-2 pt-1">
+        <p className="text-xs font-extrabold uppercase tracking-wider text-muted">
+          Available coupons
+        </p>
+        <ul className="max-h-[216px] space-y-2 overflow-y-auto">
+          {coupons.map((coupon) => {
+            const shortBy = Math.max(0, coupon.min_purchase - subtotal)
+            const offer =
+              coupon.type === 'percentage'
+                ? `${coupon.value}% off${
+                    coupon.max_discount ? ` up to ${formatPrice(coupon.max_discount)}` : ''
+                  }`
+                : `${formatPrice(coupon.value)} off`
+            return (
+              <li
+                key={coupon.code}
+                className="flex items-center justify-between gap-3 rounded-2xl border border-dashed border-gold-bright bg-[#FFF7E1] px-3.5 py-2.5"
+              >
+                <div className="min-w-0">
+                  <p className="break-all text-sm font-extrabold uppercase tracking-wider text-ink">
+                    {coupon.code}
+                  </p>
+                  <p className="text-xs text-muted">
+                    {offer}
+                    {coupon.min_purchase > 0 && ` on orders of ${formatPrice(coupon.min_purchase)}`}
+                  </p>
+                  {shortBy > 0 && (
+                    <p className="text-xs font-semibold text-ink">
+                      Add {formatPrice(shortBy)} more to use this
+                    </p>
+                  )}
+                </div>
+                <button
+                  type="button"
+                  onClick={() => handleApplyCoupon(coupon.code)}
+                  disabled={shortBy > 0}
+                  aria-label={`Apply coupon ${coupon.code}`}
+                  className="shrink-0 rounded-xl bg-ink px-4 py-2 text-xs font-extrabold text-white transition-colors hover:bg-gold hover:text-ink disabled:cursor-not-allowed disabled:opacity-40"
+                >
+                  Apply
+                </button>
+              </li>
+            )
+          })}
+        </ul>
+      </div>
+    )
+  }
+
   // Reusable Coupon Section
   const renderCouponSection = () => {
     return (
@@ -847,7 +902,7 @@ export default function CheckoutForm({
               </div>
               <button
                 type="button"
-                onClick={handleApplyCoupon}
+                onClick={() => handleApplyCoupon()}
                 disabled={!couponCode.trim()}
                 className="h-12 shrink-0 rounded-xl bg-ink px-7 text-sm font-extrabold text-white transition-colors hover:bg-gold hover:text-ink disabled:cursor-not-allowed disabled:opacity-60"
               >
@@ -864,6 +919,7 @@ export default function CheckoutForm({
                 {couponSuccess}
               </p>
             )}
+            {renderCouponSuggestions()}
           </>
         )}
       </div>

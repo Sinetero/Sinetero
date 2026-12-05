@@ -8,6 +8,7 @@ import {
   Loader2,
   Megaphone,
   Pencil,
+  ShoppingBag,
   Plus,
   Ticket,
   Trash2,
@@ -129,6 +130,12 @@ function CouponCard({ coupon, advertised, busy, copied, onCopy, onToggle, onEdit
           <p className="flex items-center gap-2 text-xs font-bold text-ink">
             <Megaphone className="h-4 w-4" />
             Shown in the announcement bar
+          </p>
+        )}
+        {coupon.show_at_checkout && (
+          <p className="flex items-center gap-2 text-xs font-bold text-ink">
+            <ShoppingBag className="h-4 w-4" />
+            Suggested at checkout
           </p>
         )}
 
