@@ -9,10 +9,30 @@ import { slugify } from '@/lib/shopProducts'
 import { DEFAULT_ALL_PRODUCTS_IMAGE } from '@/lib/assets'
 import { DEFAULT_SHOP_BANNER, readShopBanner } from '@/lib/shopBanner'
 
-export const metadata = {
-  title: 'Shop Streetwear Collection | SINETERO',
-  description:
-    'Shop SINETERO hoodies, sweatshirts, jackets, t-shirts, caps and accessories.',
+export async function generateMetadata({ searchParams }) {
+  const { category } = await searchParams
+  let found = null
+  if (typeof category === 'string' && category.length <= 100) {
+    const { data, error } = await createAdminClient()
+      .from('categories')
+      .select('name, slug')
+      .eq('slug', category)
+      .eq('is_active', true)
+      .maybeSingle()
+    if (error) console.error('ShopPage metadata error:', error)
+    found = data
+  }
+
+  // Search and filter addresses all point back to the plain page.
+  return {
+    title: found ? `${found.name} | SINETERO` : 'Shop Streetwear Collection | SINETERO',
+    description: found
+      ? `Shop ${found.name} online at SINETERO.`
+      : 'Shop SINETERO hoodies, sweatshirts, jackets, t-shirts, caps and accessories.',
+    alternates: {
+      canonical: found ? `/shop?category=${encodeURIComponent(found.slug)}` : '/shop',
+    },
+  }
 }
 
 export default async function ShopPage({ searchParams }) {

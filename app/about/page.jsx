@@ -58,7 +58,11 @@ const readContent = async (supabase) => {
 
 export async function generateMetadata() {
   const { about } = await readContent(createAdminClient())
-  return { title: about.seo.title, description: about.seo.description }
+  return {
+    title: about.seo.title,
+    description: about.seo.description,
+    alternates: { canonical: '/about' },
+  }
 }
 
 // Icons stay the same; they follow the order of the entries.

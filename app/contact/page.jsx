@@ -5,6 +5,7 @@ import Contact from '@/components/Contact'
 export const metadata = {
   title: 'Contact Us | SINETERO',
   description: 'Questions about an order, sizing or anything else? Contact SINETERO.',
+  alternates: { canonical: '/contact' },
 }
 
 export default function ContactPage() {

@@ -10,7 +10,11 @@ import { createClient } from '@/lib/supabase/server'
 
 export const dynamic = 'force-dynamic'
 
-export const metadata = { title: 'Size Guide | SINETERO' }
+export const metadata = {
+  title: 'Size Guide | SINETERO',
+  description: 'Find your size with the SINETERO chest, waist and sleeve measurements.',
+  alternates: { canonical: '/size-guide' },
+}
 
 const COLUMNS = [
   [Layers, 'Size'],

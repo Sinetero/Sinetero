@@ -1,6 +1,10 @@
 import PolicyPage from '@/components/PolicyPage'
 
-export const metadata = { title: "Terms & Conditions | SINETERO" }
+export const metadata = {
+  title: 'Terms & Conditions | SINETERO',
+  description: 'The terms for shopping on the SINETERO website.',
+  alternates: { canonical: '/policies/terms' },
+}
 
 const SECTIONS = [
   [

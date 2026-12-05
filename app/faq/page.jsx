@@ -10,6 +10,7 @@ export const metadata = {
   title: 'FAQ | SINETERO',
   description:
     'Frequently asked questions about SINETERO streetwear products, sizing, shipping, orders and more.',
+  alternates: { canonical: '/faq' },
 }
 
 // Questions are managed in the dashboard (Global FAQs).

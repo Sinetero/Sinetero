@@ -1,6 +1,6 @@
-export default function robots() {
-  const baseUrl = process.env.NEXT_PUBLIC_SITE_URL || 'https://sinetero.com'
+import { SITE_URL } from '@/lib/seo'
 
+export default function robots() {
   return {
     rules: [
       {
@@ -33,6 +33,6 @@ export default function robots() {
         disallow: '/',
       },
     ],
-    sitemap: `${baseUrl}/sitemap.xml`,
+    sitemap: `${SITE_URL}/sitemap.xml`,
   }
 }

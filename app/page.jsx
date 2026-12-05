@@ -15,11 +15,46 @@ import { createAdminClient } from '@/lib/supabase/admin'
 import { getHomeData } from '@/lib/homeData'
 import TrustStrip from '@/components/home/TrustStrip'
 import { isRazorpayEnabled } from '@/lib/razorpay'
+import JsonLd from '@/components/JsonLd'
+import { SITE_URL, absoluteUrl } from '@/lib/seo'
+import { getStoreContact } from '@/lib/storeContactServer'
 
 export const dynamic = 'force-dynamic'
+export const metadata = { alternates: { canonical: '/' } }
+
+// Tells search engines who the shop is. Details come from Store Contact.
+function siteSchema(site) {
+  const profiles = [
+    site.instagram && `https://www.instagram.com/${site.instagram}`,
+    site.facebook && `https://www.facebook.com/${site.facebook}`,
+  ].filter(Boolean)
+
+  return {
+    '@context': 'https://schema.org',
+    '@graph': [
+      {
+        '@type': 'Organization',
+        '@id': `${SITE_URL}/#organization`,
+        name: site.name,
+        url: SITE_URL,
+        logo: absoluteUrl('/images/brand/logo.png'),
+        ...(site.email ? { email: site.email } : {}),
+        ...(site.phoneHref ? { telephone: site.phoneHref } : {}),
+        ...(profiles.length ? { sameAs: profiles } : {}),
+      },
+      {
+        '@type': 'WebSite',
+        name: site.name,
+        url: SITE_URL,
+        publisher: { '@id': `${SITE_URL}/#organization` },
+      },
+    ],
+  }
+}
 
 export default async function Home() {
   const data = await getHomeData(createAdminClient())
+  const site = await getStoreContact()
   // Text, photos and on/off switches from the dashboard (Homepage Sections).
   const page = data.sections
 
@@ -36,6 +71,7 @@ export default async function Home() {
   return (
     // The home page keeps wider gaps between its sections than other pages.
     <main className="overflow-x-hidden bg-cream pt-[calc(66px+var(--announcement-h,0px))] md:pt-[calc(76px+var(--announcement-h,0px))] [&_.sn-section]:!pt-10 md:[&_.sn-section]:!pt-16">
+      <JsonLd data={siteSchema(site)} />
       <Header />
       <Hero banners={data.heroBanners} points={page.hero_extras.points} />
       {page.trust.visible && (

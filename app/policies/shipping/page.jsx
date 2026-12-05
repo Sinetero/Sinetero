@@ -5,7 +5,11 @@ import { formatPrice } from '@/lib/store'
 
 export const dynamic = 'force-dynamic'
 
-export const metadata = { title: 'Shipping & Delivery | SINETERO' }
+export const metadata = {
+  title: 'Shipping & Delivery | SINETERO',
+  description: 'How SINETERO ships and delivers your order.',
+  alternates: { canonical: '/policies/shipping' },
+}
 
 const SECTIONS = [
   [

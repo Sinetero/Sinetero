@@ -8,6 +8,7 @@ import FloatingActionButtons from '@/components/FloatingActionButtons'
 import ScrollAnimations from '@/components/ScrollAnimations'
 import { SiteProvider } from '@/components/SiteProvider'
 import { getStoreContact } from '@/lib/storeContactServer'
+import { SITE_URL } from '@/lib/seo'
 
 const body = Inter({ subsets: ['latin'], variable: '--font-body', display: 'swap' })
 const display = Plus_Jakarta_Sans({
@@ -22,11 +23,13 @@ const description =
   'SINETERO: premium hoodies, sweatshirts, jackets and more, where comfort meets contemporary style.'
 
 export const metadata = {
-  metadataBase: new URL(process.env.NEXT_PUBLIC_SITE_URL || 'http://localhost:3000'),
+  metadataBase: new URL(SITE_URL),
   title,
   description,
   keywords: ['SINETERO', 'streetwear', 'hoodies', 'sweatshirts', 'jackets', 't-shirts', 'caps'],
-  openGraph: { title, description, type: 'website' },
+  // No title here, so each page shares its own title and description.
+  openGraph: { type: 'website', siteName: 'SINETERO', locale: 'en_IN' },
+  twitter: { card: 'summary_large_image' },
 }
 
 export const viewport = { themeColor: '#0B1727' }

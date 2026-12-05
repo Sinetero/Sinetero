@@ -10,6 +10,8 @@ import { parseProductColors, selectDisplayVariant } from '@/lib/productVariants'
 import { slugify } from '@/lib/shopProducts'
 import { publicName } from '@/lib/publicName'
 import { readSizeGuide } from '@/lib/sizeGuide'
+import JsonLd from '@/components/JsonLd'
+import { absoluteUrl } from '@/lib/seo'
 
 export const dynamic = 'force-dynamic'
 export const revalidate = 0
@@ -21,14 +23,14 @@ export async function generateMetadata({ params }) {
 
   let { data: product } = await supabase
     .from('products')
-    .select('name, seo_title, seo_description, seo_keywords, featured_image_url')
+    .select('id, slug, is_active, name, seo_title, seo_description, seo_keywords, featured_image_url')
     .eq('id', decodedId)
     .single()
 
   if (!product) {
     const { data: slugProduct } = await supabase
       .from('products')
-      .select('name, seo_title, seo_description, seo_keywords, featured_image_url')
+      .select('id, slug, is_active, name, seo_title, seo_description, seo_keywords, featured_image_url')
       .eq('slug', decodedId)
       .single()
     product = slugProduct
@@ -38,7 +40,7 @@ export async function generateMetadata({ params }) {
     const adminSupabase = createAdminClient()
     const { data: slugIlikeProduct } = await adminSupabase
       .from('products')
-      .select('name, seo_title, seo_description, seo_keywords, featured_image_url')
+      .select('id, slug, is_active, name, seo_title, seo_description, seo_keywords, featured_image_url')
       .ilike('slug', decodedId)
       .single()
     product = slugIlikeProduct
@@ -56,11 +58,62 @@ export async function generateMetadata({ params }) {
     title,
     description,
     keywords,
+    alternates: { canonical: `/shop/${encodeURIComponent(product.slug || product.id)}` },
+    ...(product.is_active === false ? { robots: { index: false } } : {}),
     openGraph: {
       title,
       description,
-      images: product.featured_image_url ? [{ url: product.featured_image_url }] : [],
+      siteName: 'SINETERO',
+      locale: 'en_IN',
+      images: [{ url: product.featured_image_url || '/opengraph-image.png' }],
     },
+  }
+}
+
+// Price, stock and rating for search results. Only real, approved reviews count.
+function productSchema(product, images, variants, reviews) {
+  const onSale = variants.filter((v) => v.is_active !== false && Number(v.price) > 0)
+  if (onSale.length === 0) return null
+
+  const url = absoluteUrl(`/shop/${encodeURIComponent(product.slug || slugify(product.name))}`)
+  const prices = onSale.map((v) => Number(v.price))
+  const low = Math.min(...prices)
+  const high = Math.max(...prices)
+  const description = String(product.description || '')
+    .replace(/<[^>]*>/g, ' ')
+    .replace(/\s+/g, ' ')
+    .trim()
+    .slice(0, 5000)
+
+  return {
+    '@context': 'https://schema.org',
+    '@type': 'Product',
+    name: product.name,
+    url,
+    image: images.map((img) => img.image_url).filter(Boolean).map(absoluteUrl),
+    ...(description ? { description } : {}),
+    brand: { '@type': 'Brand', name: 'SINETERO' },
+    offers: {
+      ...(low === high
+        ? { '@type': 'Offer', price: low }
+        : { '@type': 'AggregateOffer', lowPrice: low, highPrice: high, offerCount: prices.length }),
+      priceCurrency: 'INR',
+      availability: onSale.some((v) => Number(v.stock_quantity) > 0)
+        ? 'https://schema.org/InStock'
+        : 'https://schema.org/OutOfStock',
+      url,
+    },
+    ...(reviews.length > 0
+      ? {
+          aggregateRating: {
+            '@type': 'AggregateRating',
+            ratingValue: Number(
+              (reviews.reduce((sum, r) => sum + Number(r.rating || 5), 0) / reviews.length).toFixed(1)
+            ),
+            reviewCount: reviews.length,
+          },
+        }
+      : {}),
   }
 }
 
@@ -153,8 +206,12 @@ function renderProductPage(
     }
   }
 
+  const schema =
+    productData.is_active === false ? null : productSchema(productData, images, variants, reviews)
+
   return (
     <>
+      {schema && <JsonLd data={schema} />}
       <Header />
       <main className="min-h-screen bg-cream pb-16 pt-[calc(66px+var(--announcement-h,0px))] md:pt-[calc(76px+var(--announcement-h,0px))]">
         <div className="mx-auto w-full max-w-wrap px-4 pt-4 md:px-10 md:pt-7 lg:px-16 xl:px-28">

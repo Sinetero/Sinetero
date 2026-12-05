@@ -1,6 +1,10 @@
 import PolicyPage from '@/components/PolicyPage'
 
-export const metadata = { title: "Privacy Policy | SINETERO" }
+export const metadata = {
+  title: 'Privacy Policy | SINETERO',
+  description: 'How SINETERO collects, uses and protects your information.',
+  alternates: { canonical: '/policies/privacy' },
+}
 
 const SECTIONS = [
   [

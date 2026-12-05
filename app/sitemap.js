@@ -1,75 +1,54 @@
 import { createClient } from '@/lib/supabase/server'
+import { SITE_URL } from '@/lib/seo'
+
+const PAGES = [
+  ['', 'daily', 1.0],
+  ['/shop', 'daily', 0.9],
+  ['/about', 'monthly', 0.7],
+  ['/contact', 'monthly', 0.7],
+  ['/faq', 'monthly', 0.6],
+  ['/size-guide', 'monthly', 0.5],
+  ['/policies/privacy', 'yearly', 0.3],
+  ['/policies/terms', 'yearly', 0.3],
+  ['/policies/shipping', 'yearly', 0.3],
+]
+
+const entry = (path, changeFrequency, priority, updatedAt) => ({
+  url: `${SITE_URL}${path}`,
+  ...(updatedAt ? { lastModified: new Date(updatedAt) } : {}),
+  changeFrequency,
+  priority,
+})
 
 export default async function sitemap() {
-  const baseUrl = process.env.NEXT_PUBLIC_SITE_URL || 'https://sinetero.com'
-
-  const staticRoutes = [
-    {
-      url: baseUrl,
-      lastModified: new Date(),
-      changeFrequency: 'daily',
-      priority: 1.0,
-    },
-    {
-      url: `${baseUrl}/shop`,
-      lastModified: new Date(),
-      changeFrequency: 'daily',
-      priority: 0.9,
-    },
-    {
-      url: `${baseUrl}/about`,
-      lastModified: new Date(),
-      changeFrequency: 'monthly',
-      priority: 0.7,
-    },
-    {
-      url: `${baseUrl}/contact`,
-      lastModified: new Date(),
-      changeFrequency: 'monthly',
-      priority: 0.7,
-    },
-    {
-      url: `${baseUrl}/faq`,
-      lastModified: new Date(),
-      changeFrequency: 'monthly',
-      priority: 0.6,
-    },
-    {
-      url: `${baseUrl}/policies/privacy`,
-      lastModified: new Date(),
-      changeFrequency: 'yearly',
-      priority: 0.3,
-    },
-    {
-      url: `${baseUrl}/policies/terms`,
-      lastModified: new Date(),
-      changeFrequency: 'yearly',
-      priority: 0.3,
-    },
-    {
-      url: `${baseUrl}/policies/shipping`,
-      lastModified: new Date(),
-      changeFrequency: 'yearly',
-      priority: 0.3,
-    },
-  ]
+  const pages = PAGES.map(([path, frequency, priority]) => entry(path, frequency, priority))
 
   try {
     const supabase = await createClient()
-    const { data: products } = await supabase.from('products').select('id, updated_at').limit(100)
+    const [products, categories] = await Promise.all([
+      supabase
+        .from('products')
+        .select('id, slug, updated_at')
+        .eq('is_active', true)
+        .order('created_at', { ascending: false }),
+      supabase.from('categories').select('slug, updated_at').eq('is_active', true),
+    ])
+    if (products.error) console.error('Sitemap products error:', products.error)
+    if (categories.error) console.error('Sitemap categories error:', categories.error)
 
-    if (products && products.length > 0) {
-      const productRoutes = products.map((p) => ({
-        url: `${baseUrl}/shop/${p.id}`,
-        lastModified: p.updated_at ? new Date(p.updated_at) : new Date(),
-        changeFrequency: 'weekly',
-        priority: 0.8,
-      }))
-      return [...staticRoutes, ...productRoutes]
-    }
+    return [
+      ...pages,
+      ...(categories.data || []).map((c) =>
+        entry(`/shop?category=${encodeURIComponent(c.slug)}`, 'weekly', 0.7, c.updated_at)
+      ),
+      // The slug is the real address: an id only redirects to it.
+      ...(products.data || []).map((p) =>
+        entry(`/shop/${encodeURIComponent(p.slug || p.id)}`, 'weekly', 0.8, p.updated_at)
+      ),
+    ]
   } catch (error) {
-    // Fall back to static routes if database is unreachable during sitemap generation
+    if (error?.digest) throw error
+    console.error('Sitemap error:', error)
+    return pages
   }
-
-  return staticRoutes
 }
