@@ -124,7 +124,12 @@ export default function ShopSidebarFilter({
       </Section>
 
       <Section title="Size" {...section('size')}>
-        <div className="grid grid-cols-5 gap-1.5">
+        {/* Kids sizes such as 10-11Y are longer, so they get wider boxes. */}
+        <div
+          className={`grid gap-1.5 ${
+            availableSizes.some((size) => size.length > 4) ? 'grid-cols-4' : 'grid-cols-5'
+          }`}
+        >
           {availableSizes.map((size) => {
             const selected = selectedSizes.includes(size)
             return (
@@ -133,7 +138,7 @@ export default function ShopSidebarFilter({
                 type="button"
                 onClick={() => onToggleSize(size)}
                 aria-pressed={selected}
-                className={`h-10 rounded-lg border text-xs font-bold transition-colors ${
+                className={`h-10 whitespace-nowrap rounded-lg border text-xs font-bold transition-colors ${
                   selected
                     ? 'border-ink bg-ink text-gold-bright'
                     : 'border-border text-ink hover:border-ink'

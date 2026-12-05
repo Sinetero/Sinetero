@@ -120,7 +120,7 @@ export default function BannerManager({ initialBanners, initialPoints }) {
 
   const insert = (item) => {
     const added = { ...item, id: ++nextId }
-    edit((list) => [...list, added])
+    edit((list) => [added, ...list])
     setSelectedId(added.id)
   }
 

@@ -108,7 +108,7 @@ export async function getProductOptions() {
     .from('products')
     .select('id, name, featured_image_url, price')
     .eq('is_active', true)
-    .order('name', { ascending: true })
+    .order('created_at', { ascending: false })
 
   return data || []
 }
@@ -128,6 +128,14 @@ export async function createShoppableVideo(input) {
     return { success: false, error: `Maximum ${MAX_SHOPPABLE_VIDEOS} videos allowed.` }
   }
 
+  // One below the current first, so the new video is shown at the top.
+  const first = await supabase
+    .from('shoppable_videos')
+    .select('display_order')
+    .order('display_order', { ascending: true })
+    .limit(1)
+  if (first.error) return { success: false, error: friendlyError(first.error) }
+
   const { error } = await supabase.from('shoppable_videos').insert([
     {
       id: crypto.randomUUID(),
@@ -137,7 +145,7 @@ export async function createShoppableVideo(input) {
       title: input.title.trim() || null,
       product_id: input.productId || null,
       is_active: true,
-      display_order: count.count || 0,
+      display_order: (first.data[0]?.display_order ?? 1) - 1,
     },
   ])
 

@@ -245,10 +245,12 @@ export default function AuthForm({ redirectTo, initialError, initialSuccess }) {
     saveRememberChoice(rememberMe)
     try {
       const val = otpIdentifier.trim().toLowerCase()
+      // This form does the redirect itself. A redirect from the server action
+      // would reject here and show "NEXT_REDIRECT" as an error.
       const res = await verifyEmailOtp(
         val,
         otpCode,
-        redirectTo,
+        'NO_REDIRECT',
         fullName.trim() || undefined,
         registerPhone.trim() || undefined,
         password || undefined

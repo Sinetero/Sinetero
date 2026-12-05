@@ -13,6 +13,7 @@ import {
   normalizeMobile,
   normalizePin,
 } from '@/lib/contactFields'
+import { removeSavedAddress, saveAddressChange } from '@/lib/savedAddresses'
 
 // Tidies the numbers a customer sends. Whatever is filled in must be complete.
 function checkContact(input) {
@@ -174,16 +175,16 @@ export async function updateCustomerFullProfile(data) {
   // 2. Create or update default address
   const { data: existingAddress } = await adminSupabase
     .from('addresses')
-    .select('id')
+    .select('*')
     .eq('user_id', user.id)
+    .eq('is_archived', false)
     .order('is_default', { ascending: false })
     .limit(1)
     .maybeSingle()
 
   if (existingAddress) {
-    const { error: addressError } = await adminSupabase
-      .from('addresses')
-      .update({
+    try {
+      await saveAddressChange(adminSupabase, existingAddress, {
         full_name: data.fullName.trim(),
         phone: data.phone.trim(),
         alternate_phone: data.alternatePhone?.trim() || null,
@@ -193,10 +194,9 @@ export async function updateCustomerFullProfile(data) {
         postal_code: data.zipCode.trim(),
         updated_at: new Date().toISOString(),
       })
-      .eq('id', existingAddress.id)
-
-    if (addressError) {
-      return { success: false, error: 'Failed to update address: ' + addressError.message }
+    } catch (e) {
+      console.error('Profile address update failed:', e)
+      return { success: false, error: 'Failed to update address. Please try again.' }
     }
   } else if (data.street && data.city) {
     const { error: addressError } = await adminSupabase.from('addresses').insert({
@@ -309,10 +309,19 @@ export async function saveCustomerAddress(address) {
     await adminSupabase.from('addresses').update({ is_default: false }).eq('user_id', user.id)
   }
 
+  let savedId = ''
   if (address.id) {
-    const { error } = await adminSupabase
+    const { data: current } = await adminSupabase
       .from('addresses')
-      .update({
+      .select('*')
+      .eq('id', address.id)
+      .eq('user_id', user.id)
+      .eq('is_archived', false)
+      .maybeSingle()
+    if (!current) return { success: false, error: 'Address not found. Please refresh the page.' }
+
+    try {
+      savedId = await saveAddressChange(adminSupabase, current, {
         full_name: address.fullName.trim(),
         phone: address.phone.trim(),
         alternate_phone: address.alternatePhone?.trim() || null,
@@ -324,10 +333,10 @@ export async function saveCustomerAddress(address) {
         is_default: !!address.isDefault,
         updated_at: new Date().toISOString(),
       })
-      .eq('id', address.id)
-      .eq('user_id', user.id)
-
-    if (error) return { success: false, error: error.message }
+    } catch (e) {
+      console.error('Address update failed:', e)
+      return { success: false, error: 'Failed to save address. Please try again.' }
+    }
   } else {
     let finalIsDefault = address.isDefault
     if (finalIsDefault === undefined) {
@@ -335,28 +344,34 @@ export async function saveCustomerAddress(address) {
         .from('addresses')
         .select('*', { count: 'exact', head: true })
         .eq('user_id', user.id)
+        .eq('is_archived', false)
       finalIsDefault = count === 0
     }
 
-    const { error } = await adminSupabase.from('addresses').insert({
-      user_id: user.id,
-      full_name: address.fullName.trim(),
-      phone: address.phone.trim(),
-      alternate_phone: address.alternatePhone?.trim() || null,
-      address_line_1: address.street.trim(),
-      address_line_2: address.addressLine2?.trim() || null,
-      city: address.city.trim(),
-      state: address.state.trim(),
-      postal_code: address.zipCode.trim(),
-      country: STORE.country,
-      is_default: !!finalIsDefault,
-    })
+    const { data: created, error } = await adminSupabase
+      .from('addresses')
+      .insert({
+        user_id: user.id,
+        full_name: address.fullName.trim(),
+        phone: address.phone.trim(),
+        alternate_phone: address.alternatePhone?.trim() || null,
+        address_line_1: address.street.trim(),
+        address_line_2: address.addressLine2?.trim() || null,
+        city: address.city.trim(),
+        state: address.state.trim(),
+        postal_code: address.zipCode.trim(),
+        country: STORE.country,
+        is_default: !!finalIsDefault,
+      })
+      .select('id')
+      .single()
 
     if (error) return { success: false, error: error.message }
+    savedId = created.id
   }
 
   revalidatePath('/profile')
-  return { success: true }
+  return { success: true, id: savedId }
 }
 
 
@@ -370,13 +385,20 @@ export async function deleteCustomerAddress(addressId) {
   }
 
   const adminSupabase = createAdminClient()
-  const { error } = await adminSupabase
+  const { data: current } = await adminSupabase
     .from('addresses')
-    .delete()
+    .select('id')
     .eq('id', addressId)
     .eq('user_id', user.id)
+    .maybeSingle()
+  if (!current) return { success: false, error: 'Address not found. Please refresh the page.' }
 
-  if (error) return { success: false, error: error.message }
+  try {
+    await removeSavedAddress(adminSupabase, current)
+  } catch (e) {
+    console.error('Address delete failed:', e)
+    return { success: false, error: 'Failed to delete address. Please try again.' }
+  }
   revalidatePath('/profile')
   return { success: true }
 }
@@ -398,6 +420,7 @@ export async function setDefaultCustomerAddress(addressId) {
     .update({ is_default: true, updated_at: new Date().toISOString() })
     .eq('id', addressId)
     .eq('user_id', user.id)
+    .eq('is_archived', false)
 
   if (error) return { success: false, error: error.message }
   revalidatePath('/profile')
@@ -425,6 +448,7 @@ export async function getLiveCustomerData() {
     .from('addresses')
     .select('*')
     .eq('user_id', user.id)
+    .eq('is_archived', false)
     .order('is_default', { ascending: false })
     .order('created_at', { ascending: false })
 

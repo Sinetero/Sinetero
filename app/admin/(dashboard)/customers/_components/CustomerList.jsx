@@ -16,6 +16,7 @@ import {
   UserX,
   X,
 } from 'lucide-react'
+import Dropdown from '@/components/admin/Dropdown'
 import Overlay from '@/components/admin/Overlay'
 import WhatsAppIcon from '@/components/WhatsAppIcon'
 import { toggleCustomerStatus } from '@/actions/admin/customers'
@@ -442,18 +443,13 @@ export default function CustomerList({ initialCustomers = [], ordersKnown = true
               className="h-11 w-full rounded-xl border border-cream-line bg-white pl-10 pr-4 text-sm font-semibold text-ink focus:border-gold-bright focus:outline-none focus:ring-4 focus:ring-gold-bright/20"
             />
           </div>
-          <select
+          <Dropdown
+            label="Sort"
             value={sort}
-            onChange={(e) => setSort(e.target.value)}
-            aria-label="Sort"
-            className="h-11 rounded-xl border border-cream-line bg-white px-3 text-sm font-bold text-ink focus:border-gold-bright focus:outline-none focus:ring-4 focus:ring-gold-bright/20"
-          >
-            {Object.entries(SORTS).map(([key, [label]]) => (
-              <option key={key} value={key}>
-                {label}
-              </option>
-            ))}
-          </select>
+            onChange={setSort}
+            wrapperClassName="sm:w-52"
+            options={Object.entries(SORTS).map(([value, [label]]) => ({ value, label }))}
+          />
         </div>
       </div>
 

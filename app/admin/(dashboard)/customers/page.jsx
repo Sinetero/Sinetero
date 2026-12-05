@@ -51,6 +51,7 @@ export default async function CustomersPage() {
         .select(
           'id, user_id, full_name, phone, address_line_1, address_line_2, city, state, postal_code, is_default, created_at'
         )
+        .eq('is_archived', false)
         .order('is_default', { ascending: false })
         .order('id')
     ),

@@ -26,7 +26,7 @@ export default async function ProductsPage({ searchParams }) {
       `
       )
       .order('created_at', { ascending: false }),
-    admin.adminClient.from('categories').select('id, name').eq('is_active', true).order('name'),
+    admin.adminClient.from('categories').select('id, name').eq('is_active', true).order('created_at', { ascending: false }),
   ])
 
   if (products.error) console.error('ProductsPage products error:', products.error)

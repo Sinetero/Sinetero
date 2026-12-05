@@ -21,7 +21,7 @@ export default async function EditProductPage({ params, searchParams }) {
   const [productRes, categoriesRes, otherProductsRes, infoRes, variantsRes, imagesRes] =
     await Promise.all([
       supabase.from('products').select('*').eq('id', id).single(),
-      supabase.from('categories').select('*').order('name'),
+      supabase.from('categories').select('*').order('created_at', { ascending: false }),
       supabase
         .from('products')
         .select('id, name, color_group_id, color_name')

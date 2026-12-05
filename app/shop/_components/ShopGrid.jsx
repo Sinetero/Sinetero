@@ -3,6 +3,14 @@
 import React, { useState, useMemo, useEffect, useRef } from 'react'
 import { useSearchParams, useRouter } from 'next/navigation'
 import { SHOP_CATEGORIES, productMatchesCategory } from '@/lib/shopProducts'
+import {
+  ADULT_SIZES,
+  KIDS_SIZES,
+  SECTIONS,
+  inSection,
+  readSection,
+  sectionName,
+} from '@/lib/audience'
 import ShopSidebarFilter from './ShopSidebarFilter'
 import ShopProductCard from './ShopProductCard'
 import ShopToolbar from './ShopToolbar'
@@ -13,8 +21,6 @@ import { SlidersHorizontal, ChevronLeft, ChevronRight } from 'lucide-react'
 import { useToast } from '@/context/ToastContext'
 
 const PRODUCTS_PER_PAGE = 12
-
-const AVAILABLE_SIZES = ['S', 'M', 'L', 'XL', 'XXL']
 
 export default function ShopGrid({
   initialProducts = [],
@@ -41,6 +47,7 @@ export default function ShopGrid({
             slug: p.slug || p.id,
             name: p.name,
             category_id: p.category_id || 't-shirts',
+            audience: p.audience,
             category_name:
               p.category_name ||
               categories.find((c) => c.id === p.category_id)?.name ||
@@ -98,8 +105,6 @@ export default function ShopGrid({
     const activeDbMap = new Map(activeDbCategories.map((c) => [c.id.toLowerCase(), c]))
 
     const categoryMeta = {
-      men: { icon: 'men', badge: 'POPULAR', description: 'Men' },
-      women: { icon: 'women', badge: 'HOT', description: 'Relaxed streetwear & crop graphics' },
       'new-arrivals': { icon: 'sparkles', badge: 'NEW', description: 'Fresh drops dropped weekly' },
       bestseller: { icon: 'flame', badge: 'HOT', description: 'Most popular streetwear fits' },
       trending: { icon: 'trending', badge: 'TRENDING', description: 'Viral fits setting the wave' },
@@ -139,10 +144,8 @@ export default function ShopGrid({
       }
     })
 
-    // Apparel & Gender categories
+    // Apparel categories
     const standardApparelOrder = [
-      'men',
-      'women',
       'hoodies',
       't-shirts',
       'sweatshirts',
@@ -200,10 +203,22 @@ export default function ShopGrid({
   const featuredQuery = searchParams.get('featured') === 'true'
   const searchQuery = searchParams.get('search') || ''
 
+  // Men, Women or Kids. Older links such as ?category=women still work.
+  const section = readSection(searchParams.get('for') || genderQuery || categoryQuery)
+
+  const sectionProducts = useMemo(
+    () => allCatalogueProducts.filter((p) => inSection(p.audience, section)),
+    [allCatalogueProducts, section]
+  )
+
+  const availableSizes = useMemo(() => {
+    if (section === 'kids') return KIDS_SIZES
+    const hasKids = sectionProducts.some((p) => p.audience === 'kids')
+    return hasKids ? [...ADULT_SIZES, ...KIDS_SIZES] : ADULT_SIZES
+  }, [section, sectionProducts])
+
   // Normalize any query parameter into a single category identifier
   const getInitialCategory = () => {
-    if (genderQuery === 'men' || categoryQuery === 'men') return 'men'
-    if (genderQuery === 'women' || categoryQuery === 'women') return 'women'
     if (
       featuredQuery ||
       filterQuery === 'new' ||
@@ -280,7 +295,21 @@ export default function ShopGrid({
     return () => {
       if (filterTimeoutRef.current) clearTimeout(filterTimeoutRef.current)
     }
-  }, [selectedCategory, priceMax, selectedSizes, selectedColors, inStockOnly, sortBy, searchQuery])
+  }, [
+    section,
+    selectedCategory,
+    priceMax,
+    selectedSizes,
+    selectedColors,
+    inStockOnly,
+    sortBy,
+    searchQuery,
+  ])
+
+  // Adult and kids sizes differ, so a chosen size does not carry over.
+  useEffect(() => {
+    setSelectedSizes([])
+  }, [section])
 
   // Sync category state when URL changes
   useEffect(() => {
@@ -290,11 +319,14 @@ export default function ShopGrid({
 
   const handleSelectCategory = (catId) => {
     setSelectedCategory(catId)
-    if (catId === 'all') {
-      router.push('/shop', { scroll: false })
-    } else {
-      router.push(`/shop?category=${catId}`, { scroll: false })
-    }
+    router.push(shopLink(section, catId), { scroll: false })
+  }
+
+  const shopLink = (nextSection, catId) => {
+    const query = new URLSearchParams()
+    if (nextSection) query.set('for', nextSection)
+    if (catId !== 'all') query.set('category', catId)
+    return query.size ? `/shop?${query}` : '/shop'
   }
 
   // Wishlist local persistence
@@ -403,25 +435,25 @@ export default function ShopGrid({
 
   // Category counts calculation using productMatchesCategory
   const categoryCounts = useMemo(() => {
-    const counts = { all: allCatalogueProducts.length }
+    const counts = { all: sectionProducts.length }
     filterCategories.forEach((cat) => {
       if (cat.id !== 'all') {
-        counts[cat.id] = allCatalogueProducts.filter((p) =>
+        counts[cat.id] = sectionProducts.filter((p) =>
           productMatchesCategory(p, cat.id)
         ).length
       }
     })
     return counts
-  }, [allCatalogueProducts, filterCategories])
+  }, [sectionProducts, filterCategories])
 
   // In stock count
   const inStockCount = useMemo(() => {
-    return allCatalogueProducts.filter((p) => p.in_stock).length
-  }, [allCatalogueProducts])
+    return sectionProducts.filter((p) => p.in_stock).length
+  }, [sectionProducts])
 
   // Main Filtered and Sorted Products
   const filteredProducts = useMemo(() => {
-    return allCatalogueProducts
+    return sectionProducts
       .filter((p) => {
         // Search query
         if (searchQuery) {
@@ -431,7 +463,7 @@ export default function ShopGrid({
           if (!matchName && !matchCategory) return false
         }
 
-        // Category filter (Handles Men, Women, New Arrivals, Hot Bestseller, Trending, Exclusive, Hoodies, etc.)
+        // Category filter (Handles New Arrivals, Hot Bestseller, Trending, Exclusive, Hoodies, etc.)
         if (selectedCategory !== 'all') {
           if (!productMatchesCategory(p, selectedCategory)) {
             return false
@@ -483,7 +515,7 @@ export default function ShopGrid({
         }
       })
   }, [
-    allCatalogueProducts,
+    sectionProducts,
     searchQuery,
     selectedCategory,
     priceMax,
@@ -496,7 +528,12 @@ export default function ShopGrid({
   const currentCategory =
     filterCategories.find((c) => c.id === selectedCategory) ||
     SHOP_CATEGORIES.find((c) => c.id === selectedCategory)
-  const currentCategoryName = currentCategory?.name || 'All Products'
+  const categoryTitle = currentCategory?.name || 'All Products'
+  let currentCategoryName = categoryTitle
+  if (section) {
+    const kind = selectedCategory === 'all' ? 'Collection' : categoryTitle
+    currentCategoryName = `${sectionName(section)} ${kind}`
+  }
 
   // ── Pagination Computations ──
   const totalPages = Math.ceil(filteredProducts.length / PRODUCTS_PER_PAGE)
@@ -562,6 +599,25 @@ export default function ShopGrid({
         activeFilterCount={activeFilterCount}
       />
 
+      {/* Shop sections */}
+      <div role="group" aria-label="Shop for" className="mb-4 flex flex-wrap gap-2">
+        {['', ...SECTIONS].map((key) => (
+          <button
+            key={key || 'all'}
+            type="button"
+            onClick={() => router.push(shopLink(key, selectedCategory), { scroll: false })}
+            aria-pressed={section === key}
+            className={`h-10 rounded-full border px-5 text-sm font-bold transition-colors ${
+              section === key
+                ? 'border-ink bg-ink text-white'
+                : 'border-border bg-white text-ink hover:border-ink'
+            }`}
+          >
+            {key ? sectionName(key) : 'All'}
+          </button>
+        ))}
+      </div>
+
       {/* Quick category chips for phones and tablets */}
       <div className="no-scrollbar -mx-4 mb-4 flex gap-2 overflow-x-auto px-4 md:-mx-10 md:px-10 lg:hidden">
         {filterCategories
@@ -597,7 +653,7 @@ export default function ShopGrid({
             onPriceChange={(newMax) => setPriceMax(newMax)}
             minPriceLimit={0}
             maxPriceLimit={priceLimit}
-            availableSizes={AVAILABLE_SIZES}
+            availableSizes={availableSizes}
             selectedSizes={selectedSizes}
             onToggleSize={handleToggleSize}
             availableColors={availableColours}
@@ -797,7 +853,7 @@ export default function ShopGrid({
         isOpen={isMobileDrawerOpen}
         onClose={() => setIsMobileDrawerOpen(false)}
         filteredCount={filteredProducts.length}
-        totalCount={allCatalogueProducts.length}
+        totalCount={sectionProducts.length}
         onResetFilters={handleResetFilters}
         hasActiveFilters={hasActiveFilters}
       >
@@ -813,7 +869,7 @@ export default function ShopGrid({
           onPriceChange={(newMax) => setPriceMax(newMax)}
           minPriceLimit={0}
           maxPriceLimit={priceLimit}
-          availableSizes={AVAILABLE_SIZES}
+          availableSizes={availableSizes}
           selectedSizes={selectedSizes}
           onToggleSize={handleToggleSize}
           availableColors={availableColours}

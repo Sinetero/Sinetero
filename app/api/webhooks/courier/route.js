@@ -40,6 +40,9 @@ export async function POST(req) {
     }
 
     const channelOrderId = payload.channel_order_id ? String(payload.channel_order_id) : undefined
+    // `sr_order_id` is Shiprocket's own id. `order_id` is usually the reference
+    // we sent, but is still tried as an id in case a payload carries it there.
+    const srOrderId = payload.sr_order_id ? String(payload.sr_order_id) : undefined
     const shiprocketOrderId = payload.order_id ? String(payload.order_id) : undefined
     const awbCode = payload.awb ? String(payload.awb) : undefined
     const courierName = payload.courier_name ? String(payload.courier_name) : undefined
@@ -47,41 +50,48 @@ export async function POST(req) {
 
     console.log('[Courier Webhook]: Received update', {
       channelOrderId,
+      srOrderId,
       shiprocketOrderId,
       awbCode,
       courierName,
       currentStatus,
     })
 
-    if (!channelOrderId && !shiprocketOrderId) {
+    if (!channelOrderId && !srOrderId && !shiprocketOrderId && !awbCode) {
       // Nothing to match — acknowledge so Shiprocket doesn't keep retrying.
-      console.warn(
-        '[Courier Webhook]: Payload had no order_id/channel_order_id, ignoring.',
-        payload
-      )
+      console.warn('[Courier Webhook]: Payload had no order identifiers, ignoring.')
       return NextResponse.json({ success: true, ignored: true })
     }
 
     const admin = createAdminClient()
 
-    let lookup = admin.from('orders').select('id, order_status')
-    lookup = shiprocketOrderId
-      ? lookup.eq('shiprocket_order_id', shiprocketOrderId)
-      : lookup.eq('order_number', channelOrderId)
-    let { data: order } = await lookup.maybeSingle()
+    // Shiprocket's own ids first, then the AWB, then the reference we sent.
+    const lookups = [
+      ['shiprocket_order_id', srOrderId],
+      ['shiprocket_order_id', shiprocketOrderId],
+      ['shiprocket_awb_code', awbCode],
+      ['order_number', channelOrderId],
+      ['order_number', shiprocketOrderId],
+    ]
+    // When the update names a Shiprocket booking, the order number alone must
+    // not match an order that now has a different one (it was sent again).
+    const namesBooking = Boolean(srOrderId) || /^\d+$/.test(shiprocketOrderId || '')
 
-    if (!order && shiprocketOrderId && channelOrderId) {
-      const fallback = await admin
-        .from('orders')
-        .select('id, order_status')
-        .eq('order_number', channelOrderId)
-        .maybeSingle()
-      order = fallback.data
+    let order = null
+    for (const [column, value] of lookups) {
+      if (!value) continue
+      let lookup = admin.from('orders').select('id, order_status').eq(column, value)
+      if (column === 'order_number' && namesBooking) lookup = lookup.is('shiprocket_order_id', null)
+      const { data, error: lookupError } = await lookup.limit(1).maybeSingle()
+      if (lookupError) throw lookupError
+      order = data
+      if (order) break
     }
 
     if (!order) {
       console.warn('[Courier Webhook]: No matching order found.', {
         channelOrderId,
+        srOrderId,
         shiprocketOrderId,
       })
       return NextResponse.json({ success: true, ignored: true })

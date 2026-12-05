@@ -63,13 +63,21 @@ export async function createLookbookImage(imageUrl, linkUrl) {
     return { success: false, error: 'Maximum 12 lookbook images allowed.' }
   }
 
+  // One below the current first, so the new picture is shown at the top.
+  const first = await supabase
+    .from('lookbook_images')
+    .select('display_order')
+    .order('display_order', { ascending: true })
+    .limit(1)
+  if (first.error) return { success: false, error: lookbookActionError(first.error) }
+
   const { error } = await supabase.from('lookbook_images').insert([
     {
       id: crypto.randomUUID(),
       image_url: imageUrl,
       link_url: linkUrl ? linkUrl.trim() : null,
       is_active: true,
-      display_order: countResult.count || 0,
+      display_order: (first.data[0]?.display_order ?? 1) - 1,
     },
   ])
 

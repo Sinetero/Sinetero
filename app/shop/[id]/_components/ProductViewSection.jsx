@@ -14,6 +14,7 @@ export default function ProductViewSection({
   categoryName,
   categoryId = 'hoodies',
   sizeChart = null,
+  sizeGuide = null,
   reviews = [],
   currentUser = null,
   shipping = {},
@@ -106,6 +107,7 @@ export default function ProductViewSection({
               colors: uniqueColors,
               variants: variants,
               sizeChart: sizeChart,
+              sizeGuide: sizeGuide,
             }}
             selectedColor={selectedColor}
             onColorChange={handleColorChange}

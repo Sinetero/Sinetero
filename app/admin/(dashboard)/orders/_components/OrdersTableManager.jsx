@@ -23,6 +23,8 @@ import { deleteOrder, updateOrderStatus, updatePaymentStatus } from '@/actions/a
 import { downloadCsv } from '@/lib/csv'
 import { useToast } from '@/context/ToastContext'
 import { SyncAllShiprocketButton } from './SyncAllShiprocketButton'
+import ShipmentAutoSync from '@/components/ShipmentAutoSync'
+import ColourDot from '@/components/ColourDot'
 
 const STATUS = {
   pending: ['Pending', 'border-amber-300 bg-amber-100 text-amber-800'],
@@ -271,6 +273,7 @@ export function OrdersTableManager({
           </div>
           <div className="flex flex-wrap gap-2">
             {shiprocketReady && <SyncAllShiprocketButton />}
+            {shiprocketReady && <ShipmentAutoSync scope="all" />}
             <button
               type="button"
               onClick={download}
@@ -416,6 +419,7 @@ export function OrdersTableManager({
                         className="truncate text-xs font-semibold text-ink"
                         title={items.map(itemText).join(', ')}
                       >
+                        {items.length > 0 && <ColourDot productId={items[0].product_id} variant={items[0].variant_name} />}
                         {items.length ? itemText(items[0]) : 'No items'}
                         {items.length > 1 && `, +${items.length - 1} more`}
                       </p>

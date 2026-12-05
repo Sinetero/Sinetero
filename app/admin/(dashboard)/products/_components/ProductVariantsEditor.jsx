@@ -8,8 +8,7 @@ import {
   bulkCreateProductVariants,
   bulkUpdateVariantsStock,
 } from '@/actions/products'
-
-const STANDARD_SIZES = ['XS', 'S', 'M', 'L', 'XL', 'XXL']
+import { sizesFor } from '@/lib/audience'
 
 function normalizeName(value) {
   return value.trim().replace(/\s+/g, ' ').toLowerCase()
@@ -60,7 +59,9 @@ export function extractColorFromVariant(value) {
   return null
 }
 
-export function ProductVariantsEditor({ productId, variants, colorName }) {
+export function ProductVariantsEditor({ productId, variants, colorName, audience }) {
+  // Adults also get XS in the quick add form; kids sizes go by age.
+  const standardSizes = audience === 'kids' ? sizesFor(audience) : ['XS', ...sizesFor(audience)]
   const [isPending, startTransition] = useTransition()
   const [editingId, setEditingId] = useState(null)
   const [isAdding, setIsAdding] = useState(false)
@@ -166,7 +167,7 @@ export function ProductVariantsEditor({ productId, variants, colorName }) {
     if (variantsList.length === 0 && !isAdding) {
       const defaultPrefix = activeTab !== 'All' && activeTab !== 'General' ? `${activeTab} - ` : ''
       setBulkData(
-        STANDARD_SIZES.map((size) => ({
+        standardSizes.map((size) => ({
           id: crypto.randomUUID(),
           variant_name: defaultPrefix ? `${defaultPrefix}${size}` : size,
           price: '',
@@ -220,7 +221,7 @@ export function ProductVariantsEditor({ productId, variants, colorName }) {
     // Start bulk form with standard sizes using shortcut stock (default 10)
     const stockToUse = shortcutStock || '10'
     setBulkData(
-      STANDARD_SIZES.map((size) => ({
+      standardSizes.map((size) => ({
         id: crypto.randomUUID(),
         variant_name: size,
         price: '',
@@ -601,7 +602,7 @@ export function ProductVariantsEditor({ productId, variants, colorName }) {
                   value={formData.variant_name}
                   onChange={(e) => setFormData({ ...formData, variant_name: e.target.value })}
                   className="block w-full rounded-md border-cream-line shadow-sm focus:border-indigo-500 focus:ring-indigo-500 text-xs sm:text-sm px-2.5 py-1.5 sm:py-2 border bg-panel font-bold text-ink"
-                  placeholder="e.g. M, L, XL"
+                  placeholder={audience === 'kids' ? 'e.g. 4-5Y' : 'e.g. M, L, XL'}
                 />
               </div>
               <div className="min-w-0">
@@ -777,7 +778,7 @@ export function ProductVariantsEditor({ productId, variants, colorName }) {
                         )
                       }}
                       className="block w-full rounded-md border-cream-line shadow-sm focus:border-indigo-500 focus:ring-indigo-500 sm:text-sm px-3 py-2 border font-bold text-ink"
-                      placeholder="e.g. M, L, XL"
+                      placeholder={audience === 'kids' ? 'e.g. 4-5Y' : 'e.g. M, L, XL'}
                     />
                   </div>
                   <div className="md:col-span-2">

@@ -203,7 +203,8 @@ export default function ShopBannerForm({ initialPhotos }) {
             options={UPLOAD_OPTIONS}
             onSuccess={(result) => {
               setMessage(null)
-              setPhotos((list) => [...list, result.url].slice(0, MAX_BANNER_PHOTOS))
+              // New photo first; a full list is left as it is.
+              setPhotos((list) => (list.length < MAX_BANNER_PHOTOS ? [result.url, ...list] : list))
             }}
             onError={uploadFailed}
           >

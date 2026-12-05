@@ -38,7 +38,12 @@ export default function ProductEditSections({
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-5 items-start">
         {/* Left Column: Size Options */}
         <div className="bg-white rounded-xl border border-stone-200/90 shadow-2xs p-4 sm:p-5 space-y-4 min-w-0">
-          <ProductVariantsEditor productId={product.id} variants={variants} colorName={colorName} />
+          <ProductVariantsEditor
+            productId={product.id}
+            variants={variants}
+            colorName={colorName}
+            audience={product.audience}
+          />
         </div>
 
         {/* Right Column: Product Images */}

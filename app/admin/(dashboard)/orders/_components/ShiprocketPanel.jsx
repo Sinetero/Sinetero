@@ -2,13 +2,17 @@
 
 import { useEffect, useState, useTransition } from 'react'
 import { useRouter } from 'next/navigation'
-import { createShiprocketShipment, syncShiprocketStatus } from '@/actions/admin/shiprocket'
+import {
+  createShiprocketShipment,
+  reshipShiprocketShipment,
+  syncShiprocketStatus,
+} from '@/actions/admin/shiprocket'
 import {
   SHIPROCKET_DEFAULT_PARCEL_CM,
   SHIPROCKET_NEW_ORDERS_URL,
   estimateParcelWeightKg,
 } from '@/lib/shiprocket-constants'
-import { CheckCircle2, ExternalLink, Loader2, MapPin, RefreshCw, Truck } from 'lucide-react'
+import { CheckCircle2, Loader2, MapPin, RefreshCw, Truck } from 'lucide-react'
 
 // Same flow as the Hijabistaa store: "Ship via Shiprocket" pushes the order to
 // Shiprocket only. The admin then clicks "Ship Now" on that order inside
@@ -42,21 +46,34 @@ export function ShiprocketPanel({
 
   const isPrepaid = /online|prepaid/i.test(paymentMethod || '')
   const blockedUnpaid = isPrepaid && paymentStatus !== 'paid'
+  const isStopped = /cancel|\brto\b|undelivered|return/i.test(status || '')
+  const statusStyle = isStopped
+    ? 'bg-red-50 text-red-600 border-red-200'
+    : 'bg-orange-50 text-orange-700 border-orange-200'
+
+  // Only a cancelled booking can be sent again; the server checks this too.
+  const canReship = /^cancell?ed/i.test(status || '')
+
+  const readParcel = () => {
+    const values = {
+      length: parseFloat(parcel.length),
+      breadth: parseFloat(parcel.breadth),
+      height: parseFloat(parcel.height),
+      weight: parseFloat(parcel.weight),
+    }
+    if (Object.values(values).some((v) => !Number.isFinite(v) || v <= 0)) {
+      setError('Enter a valid length, breadth, height (cm) and weight (kg), all greater than 0.')
+      return null
+    }
+    return values
+  }
 
   const handleCreateShipment = () => {
     setError(null)
     setSyncMessage(null)
     startTransition(async () => {
-      const values = {
-        length: parseFloat(parcel.length),
-        breadth: parseFloat(parcel.breadth),
-        height: parseFloat(parcel.height),
-        weight: parseFloat(parcel.weight),
-      }
-      if (Object.values(values).some((v) => !Number.isFinite(v) || v <= 0)) {
-        setError('Enter a valid length, breadth, height (cm) and weight (kg), all greater than 0.')
-        return
-      }
+      const values = readParcel()
+      if (!values) return
 
       const result = await createShiprocketShipment(orderId, values)
       if (result.success === false) {
@@ -66,6 +83,60 @@ export function ShiprocketPanel({
       router.refresh()
     })
   }
+
+  const handleReship = () => {
+    setError(null)
+    setSyncMessage(null)
+    startTransition(async () => {
+      const values = readParcel()
+      if (!values) return
+
+      const result = await reshipShiprocketShipment(orderId, values)
+      if (result.success === false) {
+        setError(result.error || 'Failed to send the order again.')
+        return
+      }
+      // The old booking's status no longer applies.
+      setStatus(null)
+      setCurrentLocation(null)
+      setScans([])
+      setSyncMessage('Sent to Shiprocket again.')
+      router.refresh()
+    })
+  }
+
+  const parcelFields = (
+    <div>
+      <label className="block text-xs font-semibold text-ink/80 mb-2">Parcel size &amp; weight</label>
+      <div className="grid grid-cols-4 gap-2">
+        {[
+          ['length', 'Length (cm)'],
+          ['breadth', 'Breadth (cm)'],
+          ['height', 'Height (cm)'],
+          ['weight', 'Weight (kg)'],
+        ].map(([key, label]) => (
+          <div key={key}>
+            <span className="block text-[10px] text-ink/50 mb-1 leading-tight">{label}</span>
+            <input
+              type="number"
+              step="any"
+              min="0"
+              value={parcel[key]}
+              onChange={(e) => setParcel((p) => ({ ...p, [key]: e.target.value }))}
+              disabled={isPending}
+              className="w-full bg-cream-deep border border-cream-line rounded-lg px-2 py-2 text-sm font-medium text-ink text-center focus:outline-none focus:border-gold transition-all disabled:opacity-50"
+            />
+          </div>
+        ))}
+      </div>
+      <p className="text-[11px] text-ink/40 mt-1.5">
+        Pre-filled for a folded t-shirt in a poly mailer ({SHIPROCKET_DEFAULT_PARCEL_CM.length}×
+        {SHIPROCKET_DEFAULT_PARCEL_CM.breadth}×{SHIPROCKET_DEFAULT_PARCEL_CM.height} cm, ~0.3 kg per
+        item). Change them for hoodies or bigger parcels — the actual packed size gives accurate
+        courier rates.
+      </p>
+    </div>
+  )
 
   // `silent` is used for the auto-sync on open: it updates the panel without
   // flashing an error if Shiprocket is slow at that moment. A manual click
@@ -112,9 +183,10 @@ export function ShiprocketPanel({
               onClick={() => handleSync()}
               disabled={isSyncing}
               title="Fetch the latest status directly from Shiprocket"
-              className="p-1.5 text-ink/40 hover:text-gold hover:bg-gold/10 rounded-lg transition-colors disabled:opacity-50"
+              className="flex items-center gap-1.5 rounded-lg border border-cream-line px-3 py-1.5 text-xs font-bold text-ink hover:bg-cream-deep transition-colors disabled:opacity-50"
             >
               <RefreshCw className={`w-4 h-4 ${isSyncing ? 'animate-spin' : ''}`} />
+              {isSyncing ? 'Refreshing...' : 'Refresh'}
             </button>
           )}
           {isPending && <Loader2 className="w-4 h-4 text-gold animate-spin" />}
@@ -144,43 +216,12 @@ export function ShiprocketPanel({
               created after payment.
             </p>
           )}
-          <div>
-            <label className="block text-xs font-semibold text-ink/80 mb-2">
-              Parcel size &amp; weight
-            </label>
-            <div className="grid grid-cols-4 gap-2">
-              {[
-                ['length', 'Length (cm)'],
-                ['breadth', 'Breadth (cm)'],
-                ['height', 'Height (cm)'],
-                ['weight', 'Weight (kg)'],
-              ].map(([key, label]) => (
-                <div key={key}>
-                  <span className="block text-[10px] text-ink/50 mb-1 leading-tight">{label}</span>
-                  <input
-                    type="number"
-                    step="any"
-                    min="0"
-                    value={parcel[key]}
-                    onChange={(e) => setParcel((p) => ({ ...p, [key]: e.target.value }))}
-                    disabled={isPending}
-                    className="w-full bg-cream-deep border border-cream-line rounded-lg px-2 py-2 text-sm font-medium text-ink text-center focus:outline-none focus:border-gold transition-all disabled:opacity-50"
-                  />
-                </div>
-              ))}
-            </div>
-            <p className="text-[11px] text-ink/40 mt-1.5">
-              Pre-filled for a folded t-shirt in a poly mailer (
-              {SHIPROCKET_DEFAULT_PARCEL_CM.length}×{SHIPROCKET_DEFAULT_PARCEL_CM.breadth}×
-              {SHIPROCKET_DEFAULT_PARCEL_CM.height} cm, ~0.3 kg per item). Change them for hoodies
-              or bigger parcels — the actual packed size gives accurate courier rates.
-            </p>
-          </div>
+          {parcelFields}
           <button
             type="button"
             onClick={handleCreateShipment}
             disabled={isPending || blockedUnpaid}
-            className="w-full flex items-center justify-center gap-2 bg-ink hover:bg-gold text-white hover:text-ink text-sm font-semibold rounded-xl px-4 py-2.5 transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
+            className="ml-auto flex w-full sm:w-fit items-center justify-center gap-2 bg-ink hover:bg-gold text-white hover:text-ink text-sm font-semibold rounded-xl px-6 py-2.5 transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
           >
             {isPending ? (
               <Loader2 className="w-4 h-4 animate-spin" />
@@ -216,7 +257,7 @@ export function ShiprocketPanel({
               {status && (
                 <div className="flex justify-between items-center text-ink/60">
                   <span>Live Status</span>
-                  <span className="px-2.5 py-0.5 rounded-full bg-orange-50 text-orange-700 border border-orange-200 text-xs font-semibold capitalize">
+                  <span className={`px-2.5 py-0.5 rounded-full border text-xs font-semibold capitalize ${statusStyle}`}>
                     {status}
                   </span>
                 </div>
@@ -233,9 +274,9 @@ export function ShiprocketPanel({
                 href={trackingUrl || `https://shiprocket.co/tracking/${awbCode}`}
                 target="_blank"
                 rel="noopener noreferrer"
-                className="flex items-center justify-center gap-2 w-full text-sm font-semibold rounded-xl px-4 py-2.5 border border-cream-line text-ink hover:bg-cream-deep transition-colors"
+                className="ml-auto flex w-full sm:w-fit items-center justify-center gap-2 text-sm font-semibold rounded-xl px-6 py-2.5 border border-cream-line text-ink hover:bg-cream-deep transition-colors"
               >
-                Track Shipment <ExternalLink className="w-3.5 h-3.5" />
+                Track Shipment
               </a>
 
               {scans.length > 0 && (
@@ -283,25 +324,52 @@ export function ShiprocketPanel({
               {status && (
                 <div className="flex justify-between items-center text-ink/60">
                   <span>Shiprocket Status</span>
-                  <span className="px-2.5 py-0.5 rounded-full bg-orange-50 text-orange-700 border border-orange-200 text-xs font-semibold capitalize">
+                  <span className={`px-2.5 py-0.5 rounded-full border text-xs font-semibold capitalize ${statusStyle}`}>
                     {status}
                   </span>
                 </div>
               )}
-              <p className="text-xs text-ink/60 italic">
-                No courier assigned yet — go to Shiprocket and click &quot;Ship Now&quot; on this
-                order. The AWB and courier will appear here automatically once you do (via webhook,
-                or click refresh above).
-              </p>
-              <a
-                href={SHIPROCKET_NEW_ORDERS_URL}
-                target="_blank"
-                rel="noopener noreferrer"
-                className="flex items-center justify-center gap-2 w-full text-sm font-semibold rounded-xl px-4 py-2.5 bg-ink hover:bg-gold text-white hover:text-ink transition-colors"
-              >
-                Open Shiprocket to Ship <ExternalLink className="w-3.5 h-3.5" />
-              </a>
+              {isStopped ? (
+                <p className="text-xs font-semibold text-red-600">
+                  This shipment was stopped in Shiprocket.
+                </p>
+              ) : (
+                <>
+                  <p className="text-xs text-ink/60 italic">
+                    No courier assigned yet — go to Shiprocket and click &quot;Ship Now&quot; on this
+                    order. The AWB and courier will appear here automatically once you do (via webhook,
+                    or click Refresh above).
+                  </p>
+                  <a
+                    href={SHIPROCKET_NEW_ORDERS_URL}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="ml-auto flex w-full sm:w-fit items-center justify-center gap-2 text-sm font-semibold rounded-xl px-6 py-2.5 bg-ink hover:bg-gold text-white hover:text-ink transition-colors"
+                  >
+                    Open Shiprocket to Ship
+                  </a>
+                </>
+              )}
             </>
+          )}
+
+          {canReship && (
+            <div className="space-y-3 border-t border-cream-line/70 pt-3">
+              {parcelFields}
+              <button
+                type="button"
+                onClick={handleReship}
+                disabled={isPending || blockedUnpaid}
+                className="ml-auto flex w-full sm:w-fit items-center justify-center gap-2 bg-ink hover:bg-gold text-white hover:text-ink text-sm font-semibold rounded-xl px-6 py-2.5 transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
+              >
+                {isPending ? (
+                  <Loader2 className="w-4 h-4 animate-spin" />
+                ) : (
+                  <Truck className="w-4 h-4" />
+                )}
+                Ship Again
+              </button>
+            </div>
           )}
         </div>
       )}

@@ -19,6 +19,7 @@ import {
   TriangleAlert,
   X,
 } from 'lucide-react'
+import Dropdown from '@/components/admin/Dropdown'
 import SmartImage from '@/components/SmartImage'
 import Overlay from '@/components/admin/Overlay'
 import { deleteProduct } from '@/actions/products'
@@ -433,45 +434,34 @@ export default function ProductCatalogManager({
           )}
         </div>
         <div className="grid grid-cols-2 gap-2 sm:flex">
-          <select
+          <Dropdown
+            label="Category"
             value={category}
-            onChange={(e) => setCategory(e.target.value)}
-            aria-label="Category"
-            className={`${SELECT} sm:flex-1`}
-          >
-            <option value="all">All categories</option>
-            {categories.map((c) => (
-              <option key={c.id} value={c.id}>
-                {c.name}
-              </option>
-            ))}
-          </select>
-          <select
+            onChange={setCategory}
+            wrapperClassName="sm:w-44"
+            options={[
+              { value: 'all', label: 'All categories' },
+              ...categories.map((c) => ({ value: c.id, label: c.name })),
+            ]}
+          />
+          <Dropdown
+            label="Badge"
             value={badge}
-            onChange={(e) => setBadge(e.target.value)}
-            aria-label="Badge"
-            className={`${SELECT} sm:flex-1`}
-          >
-            <option value="all">All badges</option>
-            {badges.map((value) => (
-              <option key={value} value={value}>
-                {value}
-              </option>
-            ))}
-            <option value="none">No badge</option>
-          </select>
-          <select
+            onChange={setBadge}
+            wrapperClassName="sm:w-44"
+            options={[
+              { value: 'all', label: 'All badges' },
+              ...badges.map((value) => ({ value, label: value })),
+              { value: 'none', label: 'No badge' },
+            ]}
+          />
+          <Dropdown
+            label="Sort"
             value={sort}
-            onChange={(e) => setSort(e.target.value)}
-            aria-label="Sort"
-            className={`${SELECT} sm:flex-1`}
-          >
-            {Object.entries(SORTS).map(([key, [label]]) => (
-              <option key={key} value={key}>
-                {label}
-              </option>
-            ))}
-          </select>
+            onChange={setSort}
+            wrapperClassName="sm:w-44"
+            options={Object.entries(SORTS).map(([value, [label]]) => ({ value, label }))}
+          />
           <div className="flex h-11 gap-1 rounded-xl border border-cream-line bg-white p-1">
             {[
               ['list', List, 'List view'],

@@ -1,8 +1,8 @@
 'use client'
 
-import { useEffect, useState } from 'react'
+import { useEffect, useState, Suspense } from 'react'
 import Link from 'next/link'
-import { usePathname, useRouter } from 'next/navigation'
+import { usePathname, useRouter, useSearchParams } from 'next/navigation'
 import {
   ChevronDown,
   Heart,
@@ -46,6 +46,13 @@ const MENU_ITEM =
 // Icons of the phone menu, by link address.
 const NAV_ICONS = { '/': Home, '/shop': ShoppingBag, '/about': Info, '/contact': Mail }
 
+// Reads which section the shop page shows. It needs its own Suspense boundary.
+function SectionWatcher({ onChange }) {
+  const section = useSearchParams().get('for') || ''
+  useEffect(() => onChange(section), [section, onChange])
+  return null
+}
+
 const MENU_TILE =
   'flex flex-col items-center gap-1.5 rounded-xl bg-white/[0.07] py-2.5 text-xs font-bold text-white transition-colors hover:bg-gold hover:text-ink'
 
@@ -65,6 +72,7 @@ export default function Header() {
   const [wishlistCount, setWishlistCount] = useState(0)
   const [shipping, setShipping] = useState(null)
   const [user, setUser] = useState(null)
+  const [section, setSection] = useState('')
 
   useEffect(() => {
     const onScroll = () => setScrolled(window.scrollY > 12)
@@ -80,7 +88,7 @@ export default function Header() {
           .from('categories')
           .select('name, slug, id, is_active, image_url')
           .eq('is_active', true)
-          .order('created_at', { ascending: true })
+          .order('created_at', { ascending: false })
         if (data?.length) {
           setCategories(
             data.map((c) => ({
@@ -181,11 +189,17 @@ export default function Header() {
 
   const isActive = (link) => {
     if (link.href === '/') return pathname === '/'
+    const inShopSection = pathname === '/shop' && Boolean(section)
+    if (link.section) return inShopSection && section === link.section
+    if (link.href === '/shop' && inShopSection) return false
     return pathname === link.href || pathname.startsWith(`${link.href}/`)
   }
 
   return (
     <>
+      <Suspense fallback={null}>
+        <SectionWatcher onChange={setSection} />
+      </Suspense>
       <AnnouncementBar />
       <header
         className={`fixed inset-x-0 top-[var(--announcement-h,0px)] z-[9990] transition-all duration-300 ${
@@ -195,7 +209,7 @@ export default function Header() {
         }`}
       >
         <span aria-hidden="true" className="absolute inset-x-0 bottom-0 h-0.5 bg-gold" />
-        <div className="relative mx-auto flex h-[66px] max-w-wrap items-center justify-between gap-1.5 px-2.5 sm:gap-2 sm:px-3 lg:gap-4 md:h-[76px] md:px-10 lg:grid lg:grid-cols-[1fr_auto_1fr] lg:px-16 xl:px-28">
+        <div className="relative mx-auto flex h-[66px] max-w-wrap items-center justify-between gap-1.5 px-2.5 sm:gap-2 sm:px-3 lg:gap-4 md:h-[76px] md:px-10 lg:grid lg:grid-cols-[1fr_auto_1fr] lg:px-6 xl:px-16 2xl:px-28">
           <button
             type="button"
             className={`${ICON_BUTTON} flex lg:hidden`}
@@ -235,7 +249,7 @@ export default function Header() {
                     prefetch={false}
                     onClick={release}
                     aria-current={active ? 'page' : undefined}
-                    className={`flex items-center gap-1 rounded-full px-4 py-2 text-sm font-bold transition-colors xl:px-5 ${
+                    className={`flex items-center gap-1 rounded-full px-2.5 py-2 text-sm font-bold transition-colors xl:px-3.5 ${
                       active
                         ? 'bg-gold text-ink shadow-gold'
                         : 'text-white/85 hover:bg-white/10 hover:text-white group-hover:bg-white/10'
@@ -289,19 +303,11 @@ export default function Header() {
           </nav>
 
           <div className="flex items-center gap-1 sm:gap-1.5 md:gap-2.5 lg:justify-self-end">
-            {/* Wide screens get a search box, smaller ones an icon */}
             <button
               type="button"
-              onClick={() => setSearchOpen(true)}
-              className="hidden h-11 w-52 items-center gap-2.5 rounded-full border border-white/10 bg-white/[0.06] px-4 text-sm text-white/60 transition-colors hover:border-gold-bright hover:text-white 2xl:flex"
-            >
-              <Search className="h-4 w-4" />
-              Search products...
-            </button>
-            <button
-              type="button"
-              className={`${ICON_BUTTON} flex 2xl:hidden`}
+              className={`${ICON_BUTTON} flex`}
               aria-label="Search products"
+              title="Search products"
               onClick={() => setSearchOpen(true)}
             >
               <Search className="h-5 w-5" />
@@ -442,7 +448,7 @@ export default function Header() {
               </button>
 
               <nav aria-label="Mobile" className="mt-3 space-y-1">
-                {navLinks.map((link) => {
+                {navLinks.filter((link) => !link.section).map((link) => {
                   const active = isActive(link)
                   const Icon = NAV_ICONS[link.href] || ShoppingBag
                   return (
@@ -462,6 +468,23 @@ export default function Header() {
                   )
                 })}
               </nav>
+
+              <div className="mt-3 grid grid-cols-3 gap-2">
+                {navLinks
+                  .filter((link) => link.section)
+                  .map((link) => (
+                    <Link
+                      key={link.label}
+                      href={link.href}
+                      prefetch={false}
+                      onClick={() => setMenuOpen(false)}
+                      aria-current={isActive(link) ? 'page' : undefined}
+                      className={`${MENU_TILE} ${isActive(link) ? '!bg-gold !text-ink' : ''}`}
+                    >
+                      {link.label}
+                    </Link>
+                  ))}
+              </div>
 
               <div className="mt-4 flex items-center justify-between border-t border-white/10 pt-4">
                 <p className="text-xs font-bold uppercase tracking-[0.2em] text-white/50">

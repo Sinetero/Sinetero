@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from 'react'
 import { createPortal } from 'react-dom'
+import ColourDot from '@/components/ColourDot'
 
 // The sheet that goes in the parcel. It is hidden on screen and is the only
 // thing printed (see .print-slip in globals.css).
@@ -14,11 +15,19 @@ export default function PackingSlip({ order, date, collect }) {
   const money = (value) => `₹${Number(value || 0).toLocaleString('en-IN')}`
 
   return createPortal(
-    <div className="print-slip bg-white p-6 text-sm text-black">
+    // The padding stands in for the page margin, which is set to 0 below.
+    <div className="print-slip bg-white text-sm text-black" style={{ padding: '12mm 14mm' }}>
+      {/* No page margin, so the browser has no room to print its date, title
+          and link at the top and bottom of the sheet. Only on this page. */}
+      <style>{'@media print { @page { margin: 0; } }'}</style>
       <div className="flex justify-between gap-6 border-b-2 border-black pb-4">
-        <div>
-          <p className="font-display text-2xl font-extrabold">SINETERO</p>
-          <p>Packing slip</p>
+        <div className="flex items-center gap-3">
+          {/* Plain img: it loads at once, even while the slip is hidden. */}
+          <img src="/images/brand/logo-mark.png" alt="" className="h-12 w-auto" />
+          <div>
+            <p className="font-display text-2xl font-extrabold leading-none">SINETERO</p>
+            <p className="mt-1">Packing slip</p>
+          </div>
         </div>
         <div className="text-right">
           <p className="font-extrabold">{order.order_number}</p>
@@ -56,7 +65,10 @@ export default function PackingSlip({ order, date, collect }) {
           {order.order_items.map((item) => (
             <tr key={item.id} className="border-b border-black/20">
               <td className="py-2 pr-3">{item.product_name}</td>
-              <td className="py-2 pr-3">{item.variant_name}</td>
+              <td className="py-2 pr-3">
+                <ColourDot productId={item.product_id} variant={item.variant_name} />
+                {item.variant_name}
+              </td>
               <td className="py-2 text-right">{item.quantity}</td>
               <td className="py-2 text-right">{money(item.line_total)}</td>
             </tr>

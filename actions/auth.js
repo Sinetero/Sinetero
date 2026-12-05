@@ -518,6 +518,7 @@ export async function getCurrentCustomerProfileForClient() {
     .from('addresses')
     .select('*')
     .eq('user_id', user.id)
+    .eq('is_archived', false)
     .order('is_default', { ascending: false })
     .limit(1)
     .maybeSingle()

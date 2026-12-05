@@ -1,6 +1,7 @@
 'use client'
 
 import { useState, useTransition, useRef, useEffect } from 'react'
+import Dropdown from '@/components/admin/Dropdown'
 import { ImageKitUploadWidget } from '@/components/ImageKitUploadWidget'
 import { Plus, X, Star, Loader2 } from 'lucide-react'
 import {
@@ -264,19 +265,17 @@ export function ProductImagesEditor({ product, images }) {
                 <label className="block text-[10px] font-semibold uppercase tracking-wider text-ink/50">
                   Color
                 </label>
-                <select
+                <Dropdown
+                  label="Color"
                   value={img.color_name || ''}
-                  onChange={(event) => handleImageColorChange(img.id, event.target.value)}
+                  onChange={(color) => handleImageColorChange(img.id, color)}
                   disabled={isPending}
-                  className="mt-1.5 w-full rounded-md border border-cream-line bg-cream-deep px-2 py-1.5 text-xs font-semibold text-ink focus:border-indigo-500 focus:outline-none focus:ring-2 focus:ring-indigo-500/20"
-                >
-                  <option value="">Default / all colors</option>
-                  {allColorTabs.map((colorObj) => (
-                    <option key={colorObj.name} value={colorObj.name}>
-                      {colorObj.name}
-                    </option>
-                  ))}
-                </select>
+                  wrapperClassName="mt-1.5"
+                  options={[
+                    { value: '', label: 'Default / all colors' },
+                    ...allColorTabs.map((colorObj) => ({ value: colorObj.name, label: colorObj.name })),
+                  ]}
+                />
               </div>
             </div>
           )

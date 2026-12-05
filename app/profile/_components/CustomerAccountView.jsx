@@ -51,10 +51,12 @@ import { useCart } from '@/context/CartContext'
 import { createClient } from '@/lib/supabase/client'
 import ShopProductCard from '@/app/shop/_components/ShopProductCard'
 import Logo from '@/components/Logo'
+import ShipmentAutoSync from '@/components/ShipmentAutoSync'
 import SmartImage from '@/components/SmartImage'
 import SortMenu from '@/app/shop/_components/SortMenu'
 import { siteImage } from '@/lib/assets'
 import { parseProductColors, selectDisplayVariant, sizeVariants } from '@/lib/productVariants'
+import ColourDot from '@/components/ColourDot'
 
 // Types
 
@@ -297,6 +299,10 @@ export default function CustomerAccountView({
   }))
   const [addresses, setAddresses] = useState(initialAddresses || [])
   const [orders, setOrders] = useState(initialOrders || [])
+  // Take the new list after a page refresh (e.g. a Shiprocket sync).
+  useEffect(() => {
+    setOrders(initialOrders || [])
+  }, [initialOrders])
 
   // Live wishlist count from localStorage
   const [wishlistCount, setWishlistCount] = useState(0)
@@ -709,6 +715,7 @@ export default function CustomerAccountView({
           addr.id === addressForm.id
             ? {
                 ...addr,
+                id: res.id || addr.id,
                 full_name: addressForm.fullName,
                 phone: addressForm.phone,
                 alternate_phone: addressForm.alternatePhone,
@@ -726,7 +733,7 @@ export default function CustomerAccountView({
       )
     } else {
       const newAddress = {
-        id: `addr-${Date.now()}`,
+        id: res.id || `addr-${Date.now()}`,
         full_name: addressForm.fullName,
         phone: addressForm.phone,
         alternate_phone: addressForm.alternatePhone,
@@ -1098,6 +1105,7 @@ export default function CustomerAccountView({
                                   {formatDate(order.created_at)}
                                 </p>
                                 <p className="text-[11px] sm:text-xs text-gray-500 font-medium">
+                                  <ColourDot productId={firstItem?.product_id} variant={firstItem?.variant_name} />
                                   {firstItem?.variant_name ? `${firstItem.variant_name} • ` : ''}
                                   {(() => {
                                     const units = (order.order_items || []).reduce(
@@ -1319,6 +1327,7 @@ export default function CustomerAccountView({
             {/* TAB: MY ORDERS VIEW */}
             {activeTab === 'orders' && (
               <div className="space-y-5">
+                <ShipmentAutoSync />
                 <TabBanner
                   title="My Orders"
                   accent="History"
@@ -1452,6 +1461,7 @@ export default function CustomerAccountView({
                                       </span>
                                     </div>
                                     <div className="text-xs text-gray-400 mt-0.5">
+                                      <ColourDot productId={item.product_id} variant={item.variant_name} />
                                       {item.variant_name || 'Standard'} × {item.quantity}
                                     </div>
                                   </div>
@@ -2062,6 +2072,7 @@ export default function CustomerAccountView({
                   <span className="bg-white px-2 py-0.5 rounded-md border border-gray-200 font-medium text-[11px]">
                     Size:{' '}
                     <strong className="text-gray-900">
+                      <ColourDot productId={selectedProductItem.item.product_id} variant={selectedProductItem.item.variant_name} />
                       {selectedProductItem.item.variant_name || 'Standard'}
                     </strong>
                   </span>

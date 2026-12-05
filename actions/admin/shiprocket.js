@@ -5,6 +5,7 @@ import { requireAdmin } from '@/lib/adminAuth'
 import {
   assignShiprocketAwbForOrder,
   createShiprocketShipmentForOrder,
+  reshipShiprocketShipmentForOrder,
   scheduleShiprocketPickupForOrderWithClient,
   syncOrderFromShiprocket,
 } from '@/lib/shiprocketOrder'
@@ -20,6 +21,18 @@ export async function createShiprocketShipment(orderId, parcelInput) {
   if (admin.ok === false) return { success: false, error: admin.error }
 
   const result = await createShiprocketShipmentForOrder(admin.adminClient, orderId, parcelInput)
+  if (result.success) {
+    revalidateOrderPaths(orderId)
+  }
+
+  return result
+}
+
+export async function reshipShiprocketShipment(orderId, parcelInput) {
+  const admin = await requireAdmin()
+  if (admin.ok === false) return { success: false, error: admin.error }
+
+  const result = await reshipShiprocketShipmentForOrder(admin.adminClient, orderId, parcelInput)
   if (result.success) {
     revalidateOrderPaths(orderId)
   }

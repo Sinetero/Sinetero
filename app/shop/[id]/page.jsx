@@ -9,6 +9,7 @@ import { getProductSizeChartPublic } from '@/actions/size-charts'
 import { parseProductColors, selectDisplayVariant } from '@/lib/productVariants'
 import { slugify } from '@/lib/shopProducts'
 import { publicName } from '@/lib/publicName'
+import { readSizeGuide } from '@/lib/sizeGuide'
 
 export const dynamic = 'force-dynamic'
 export const revalidate = 0
@@ -70,7 +71,8 @@ function renderProductPage(
   reviews,
   sizeChart,
   currentUser,
-  shipping
+  shipping,
+  sizeGuide
 ) {
   // Compile image array
   let images = []
@@ -177,6 +179,7 @@ function renderProductPage(
             categoryName={categoryName}
             categoryId={productData.category_id}
             sizeChart={sizeChart}
+            sizeGuide={sizeGuide}
             reviews={reviews}
             currentUser={currentUser}
             shipping={shipping}
@@ -421,13 +424,13 @@ export default async function ProductDetailPage({ params }) {
     0
   )
 
-  // Delivery charges shown on the page come from the dashboard settings.
+  // Delivery charges and the size guide come from the dashboard settings.
   const { data: settings, error: settingsError } = await supabase
     .from('settings')
-    .select('shipping')
+    .select('shipping, announcements')
     .eq('id', 'site_settings')
     .maybeSingle()
-  if (settingsError) console.error('Could not read shipping settings:', settingsError)
+  if (settingsError) console.error('Could not read store settings:', settingsError)
 
   const dynamicReviewCount =
     reviews.length > 0 ? reviews.length : Number(productData.review_count) || 0
@@ -455,6 +458,7 @@ export default async function ProductDetailPage({ params }) {
     reviews,
     sizeChart,
     currentUser,
-    settings?.shipping || {}
+    settings?.shipping || {},
+    readSizeGuide(settings)
   )
 }

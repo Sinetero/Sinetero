@@ -3,6 +3,7 @@
 import { syncCategoryProductCounts } from '@/lib/categoryCounts'
 
 import { requireAdmin } from '@/lib/adminAuth'
+import { isAudience, sizesFor } from '@/lib/audience'
 import { deleteFromImageKit, isImageKitConfigured } from '@/lib/imagekit'
 import { revalidatePath } from 'next/cache'
 import { redirect } from 'next/navigation'
@@ -75,9 +76,14 @@ function uniqueVariantsByName(variants) {
   return Array.from(byName.values())
 }
 
-function createDefaultSizeVariants(basePrice, oldPrice, colorNames, stock = 10) {
-  const SIZES = ['S', 'M', 'L', 'XL', 'XXL']
-  const sizes = SIZES.map((s) => ({
+// Shown when the database does not have the audience column yet.
+const AUDIENCE_SETUP =
+  'One setup step is pending: run sql/add-audience.sql in the Supabase SQL editor, then save again.'
+const needsAudienceSetup = (error) =>
+  ['PGRST204', '42703'].includes(error.code) && /audience/i.test(error.message)
+
+function createDefaultSizeVariants(basePrice, oldPrice, colorNames, stock, audience) {
+  const sizes = sizesFor(audience).map((s) => ({
     variant_name: s,
     price: basePrice,
     original_price: oldPrice,
@@ -153,6 +159,7 @@ export async function createProduct(_prevState, formData) {
 
   const name = formData.get('name')
   const categoryId = formData.get('category_id')
+  const audience = formData.get('audience')
   const shortDescription = formData.get('short_description')
   const featuresJson = formData.get('features_json')
   const description = formData.get('description')
@@ -189,6 +196,9 @@ export async function createProduct(_prevState, formData) {
   }
   if (!price) {
     return { error: 'Base price is required' }
+  }
+  if (!isAudience(audience)) {
+    return { error: 'Choose who this product is for' }
   }
   if (!useGlobalSizeChart && !sizeChartId && !sizeChartImageUrl) {
     return {
@@ -228,6 +238,7 @@ export async function createProduct(_prevState, formData) {
       name,
       slug,
       category_id: categoryId || null,
+      audience,
       price: parseFloat(price),
       oldPrice: oldPrice ? parseFloat(oldPrice) : null,
       short_description: finalShortDescription,
@@ -260,6 +271,7 @@ export async function createProduct(_prevState, formData) {
     if (error.code === '23505') {
       return { error: 'A product with this name already exists' }
     }
+    if (needsAudienceSetup(error)) return { error: AUDIENCE_SETUP }
     return { error: error.message }
   }
 
@@ -296,7 +308,13 @@ export async function createProduct(_prevState, formData) {
       ? Math.max(0, parseInt(initialStockRaw, 10) || 0)
       : 10
   const colorNames = parseProductColorNames(colorName)
-  const sizeVariants = createDefaultSizeVariants(basePrice, numOldPrice, colorNames, initialStock)
+  const sizeVariants = createDefaultSizeVariants(
+    basePrice,
+    numOldPrice,
+    colorNames,
+    initialStock,
+    audience
+  )
 
   await supabase
     .from('product_variants')
@@ -314,6 +332,7 @@ export async function updateProduct(_prevState, formData) {
   const id = formData.get('id')
   const name = formData.get('name')
   const categoryId = formData.get('category_id')
+  const audience = formData.get('audience')
   const shortDescription = formData.get('short_description')
   const featuresJson = formData.get('features_json')
   const description = formData.get('description')
@@ -349,6 +368,9 @@ export async function updateProduct(_prevState, formData) {
   if (!price) {
     return { error: 'Base price is required' }
   }
+  if (!isAudience(audience)) {
+    return { error: 'Choose who this product is for' }
+  }
   if (!useGlobalSizeChart && !sizeChartId && !sizeChartImageUrl) {
     return {
       error: 'Pick a size chart from the library, upload a custom one, or choose Global/Disabled.',
@@ -383,6 +405,7 @@ export async function updateProduct(_prevState, formData) {
     name,
     slug,
     category_id: categoryId || null,
+    audience,
     price: parseFloat(price),
     oldPrice: oldPrice ? parseFloat(oldPrice) : null,
     short_description: finalShortDescription,
@@ -414,6 +437,7 @@ export async function updateProduct(_prevState, formData) {
     if (error.code === '23505') {
       return { error: 'A product with this name already exists' }
     }
+    if (needsAudienceSetup(error)) return { error: AUDIENCE_SETUP }
     return { error: error.message }
   }
 
@@ -1033,17 +1057,16 @@ export async function updateVariantsStockByColor(productId, colorName, stockQuan
       }
     } else {
       // Create standard size variants for this color if none exist
-      const STANDARD_SIZES = ['S', 'M', 'L', 'XL', 'XXL']
       const { data: prod } = await supabase
         .from('products')
-        .select('price, "oldPrice"')
+        .select('*')
         .eq('id', productId)
         .single()
 
       const basePrice = prod?.price || 0
       const baseOldPrice = prod?.oldPrice || null
 
-      const newVariants = STANDARD_SIZES.map((size) => ({
+      const newVariants = sizesFor(prod?.audience).map((size) => ({
         id: crypto.randomUUID(),
         product_id: productId,
         variant_name: `${colorName.trim()} - ${size}`,

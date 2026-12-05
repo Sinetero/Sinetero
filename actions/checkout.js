@@ -16,8 +16,18 @@ import {
 } from '@/lib/razorpay'
 import { processRazorpayPayment } from '@/lib/razorpayFulfillment'
 import { couponProblem } from '@/lib/coupons'
+import { saveAddressChange } from '@/lib/savedAddresses'
 
 const UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i
+
+// Short enough to read out, random enough not to be guessed. No 0/O or 1/I/L.
+const ORDER_CODE_CHARS = '23456789ABCDEFGHJKMNPQRSTUVWXYZ'
+
+function newOrderNumber() {
+  let code = ''
+  for (let i = 0; i < 8; i++) code += ORDER_CODE_CHARS[crypto.randomInt(ORDER_CODE_CHARS.length)]
+  return `SN-${code}`
+}
 
 function validQuantity(value) {
   const quantity = Number(value)
@@ -238,7 +248,9 @@ async function calculateResolvedTotals(supabase, resolved, paymentMethod = 'COD'
   if (coupon.error) return { error: coupon.error }
 
   const shipping_cost = resolved.subtotal >= freeThreshold ? 0 : flatRate
-  const isOnline = paymentMethod !== 'COD'
+  // The method comes from the browser: only an exact Razorpay choice is online,
+  // so any other value is priced (and later saved) as Cash on Delivery.
+  const isOnline = paymentMethod === 'RAZORPAY'
   const cod_cost = isOnline ? 0 : codCharge
   const onlineDiscountPercent = Math.min(
     100,
@@ -326,7 +338,7 @@ export async function createOrder(
   const totals = await calculateResolvedTotals(adminSupabase, resolved, paymentMethod, couponCode)
   if (totals.error) return { success: false, error: totals.error }
 
-  const order_number = `SN-${Date.now().toString(36).toUpperCase()}-${crypto.randomBytes(4).toString('hex').toUpperCase()}`
+  const order_number = newOrderNumber()
   const isRazorpay = paymentMethod === 'RAZORPAY'
   if (isRazorpay && !isRazorpayEnabled()) {
     return {
@@ -464,8 +476,9 @@ export async function processCheckout(profile, items, paymentMethod = 'COD', cou
   let addressId = ''
   const { data: existingAddress } = await adminSupabase
     .from('addresses')
-    .select('id')
+    .select('*')
     .eq('user_id', user.id)
+    .eq('is_archived', false)
     .order('created_at', { ascending: false })
     .limit(1)
     .maybeSingle()
@@ -481,16 +494,19 @@ export async function processCheckout(profile, items, paymentMethod = 'COD', cou
     country: STORE.country,
   }
 
+  // Earlier orders point at their address row, so this never changes one an
+  // order uses (see lib/savedAddresses.js).
   if (existingAddress) {
-    const { error } = await adminSupabase
-      .from('addresses')
-      .update(addressFields)
-      .eq('id', existingAddress.id)
-      .eq('user_id', user.id)
+    try {
+      addressId = await saveAddressChange(adminSupabase, existingAddress, addressFields)
+    } catch (e) {
+      console.error('Checkout address save failed:', e)
+      return { success: false, error: 'Failed to save address.' }
+    }
+  }
 
-    if (error) return { success: false, error: error.message || 'Failed to save address.' }
-    addressId = existingAddress.id
-  } else {
+  if (!addressId) {
+    await adminSupabase.from('addresses').update({ is_default: false }).eq('user_id', user.id)
     const { data: newAddress, error: addressError } = await adminSupabase
       .from('addresses')
       .insert({

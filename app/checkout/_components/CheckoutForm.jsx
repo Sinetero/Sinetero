@@ -74,6 +74,12 @@ function parseItemVariants(variantName) {
     'XXL',
     '3XL',
     '4XL',
+    '2-3Y',
+    '4-5Y',
+    '6-7Y',
+    '8-9Y',
+    '10-11Y',
+    '12-13Y',
     'FREE SIZE',
     'OVERSIZED',
   ]

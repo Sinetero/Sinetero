@@ -2,6 +2,8 @@
 
 import { requireAdmin } from '@/lib/adminAuth'
 import { revalidatePath } from 'next/cache'
+import { cleanAddress } from '@/lib/addressValidation'
+import { STORE } from '@/lib/store'
 
 const ORDER_STATUSES = new Set(['pending', 'processing', 'shipped', 'delivered', 'cancelled'])
 const PAYMENT_STATUSES = new Set(['pending', 'paid', 'failed', 'refunded'])
@@ -78,30 +80,81 @@ export async function updatePaymentStatus(orderId, status) {
   return { success: true }
 }
 
-export async function updateDeliveryTracking(orderId, fields) {
+// Corrects an order's shipping address. A booking already made with Shiprocket
+// keeps the old one.
+export async function updateOrderAddress(orderId, input) {
   const admin = await requireAdmin()
   if (admin.ok === false) return { success: false, error: admin.error }
-
   if (!isId(orderId)) return INVALID
 
-  // Trimmed text within a sensible length, or nothing.
-  const text = (value, max) => (typeof value === 'string' && value.trim().slice(0, max)) || null
-  const trackingUrl = text(fields?.tracking_url, 500)
-  if (trackingUrl && !trackingUrl.startsWith('https://') && !trackingUrl.startsWith('http://')) {
-    return { success: false, error: 'Tracking URL must start with http:// or https://' }
+  const cleaned = cleanAddress(input)
+  if (cleaned.error) return { success: false, error: cleaned.error }
+  const { address } = cleaned
+  const fields = {
+    full_name: address.fullName,
+    phone: address.phone,
+    alternate_phone: address.alternatePhone || null,
+    address_line_1: address.street,
+    address_line_2:
+      String(input?.street2 ?? '')
+        .trim()
+        .slice(0, 150) || null,
+    city: address.city,
+    state: address.state,
+    postal_code: address.zipCode,
   }
 
-  const { error } = await admin.adminClient
+  const adminClient = admin.adminClient
+  const { data: order, error: orderError } = await adminClient
     .from('orders')
-    .update({
-      courier_name: text(fields?.courier_name, 80),
-      tracking_number: text(fields?.tracking_number, 80),
-      tracking_url: trackingUrl,
-      shipment_notes: text(fields?.shipment_notes, 1000),
-    })
+    .select('id, user_id, address_id, order_status')
     .eq('id', orderId)
+    .maybeSingle()
+  if (orderError) return failed(orderError)
+  if (!order) return INVALID
+  if (order.order_status === 'delivered') {
+    return { success: false, error: "A delivered order's address cannot be changed." }
+  }
+  if (!order.user_id) {
+    return { success: false, error: 'This customer account no longer exists.' }
+  }
 
-  if (error) return failed(error)
+  // Change the saved row only if no other order uses it; otherwise this order
+  // gets its own copy so the others keep their address.
+  let onlyThisOrder = false
+  if (order.address_id) {
+    const { count, error } = await adminClient
+      .from('orders')
+      .select('id', { count: 'exact', head: true })
+      .eq('address_id', order.address_id)
+      .neq('id', orderId)
+    if (error) return failed(error)
+    onlyThisOrder = count === 0
+  }
+
+  if (onlyThisOrder) {
+    const { error } = await adminClient.from('addresses').update(fields).eq('id', order.address_id)
+    if (error) return failed(error)
+  } else {
+    const { data: created, error } = await adminClient
+      .from('addresses')
+      .insert({
+        ...fields,
+        user_id: order.user_id,
+        country: STORE.country,
+        is_default: false,
+        // For this order only, not another entry in the customer's address book.
+        is_archived: true,
+      })
+      .select('id')
+      .single()
+    if (error) return failed(error)
+    const { error: linkError } = await adminClient
+      .from('orders')
+      .update({ address_id: created.id })
+      .eq('id', orderId)
+    if (linkError) return failed(linkError)
+  }
 
   revalidateOrderPaths(orderId)
   return { success: true }

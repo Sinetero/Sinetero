@@ -1299,3 +1299,15 @@ body {
     display: block;
   }
 }
+
+/* styles refreshed: themed dropdowns */
+
+/* A long dropdown list keeps its scrollbar inside the rounded corners. */
+.dropdown-list::-webkit-scrollbar {
+  width: 6px;
+}
+
+.dropdown-list::-webkit-scrollbar-track {
+  margin: 14px 0;
+  background: transparent;
+}

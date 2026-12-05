@@ -34,7 +34,7 @@ export default async function ShopPage({ searchParams }) {
       .from('products')
       .select(
         `
-        id, name, slug, category_id, is_active, badge, rating, review_count, price, oldPrice, featured_image_url, color_group_id, color_name, created_at,
+        *,
         product_images ( image_url ),
         product_variants ( id, variant_name, price, original_price, stock_quantity, is_active )
       `
@@ -57,7 +57,7 @@ export default async function ShopPage({ searchParams }) {
       .from('categories')
       .select('*')
       .eq('is_active', true)
-      .order('name')
+      .order('created_at', { ascending: false })
     if (cData) categoriesData = cData
 
     const { data: settings } = await adminSupabase
@@ -81,6 +81,7 @@ export default async function ShopPage({ searchParams }) {
       name: p.name,
       slug: p.slug || slugify(p.name) || p.id,
       category_id: p.category_id,
+      audience: p.audience || 'unisex',
       is_active: p.is_active,
       image_url: p.featured_image_url || p.product_images?.[0]?.image_url || '/images/fallback.svg',
       price: variant?.price || p.price || 0,

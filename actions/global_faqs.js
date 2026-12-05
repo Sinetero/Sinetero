@@ -43,14 +43,18 @@ export async function addGlobalFaq(formData) {
   const { faq, error: invalid } = readFaq(formData)
   if (invalid) return { success: false, error: invalid }
 
-  // Get current max display_order
-  const { data: maxOrderData } = await supabase
+  // One below the current first, so the new question is shown at the top.
+  const { data: first, error: orderError } = await supabase
     .from('global_faqs')
     .select('display_order')
-    .order('display_order', { ascending: false })
+    .order('display_order', { ascending: true })
     .limit(1)
+  if (orderError) {
+    console.error('addGlobalFaq error:', orderError)
+    return { success: false, error: FAILED }
+  }
 
-  const newOrder = maxOrderData && maxOrderData.length > 0 ? maxOrderData[0].display_order + 1 : 0
+  const newOrder = (first?.[0]?.display_order ?? 1) - 1
 
   const { data, error } = await supabase
     .from('global_faqs')

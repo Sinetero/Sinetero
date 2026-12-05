@@ -17,6 +17,7 @@ import {
 } from 'lucide-react'
 import { useCart } from '@/context/CartContext'
 import { formatPrice } from '@/lib/store'
+import ColourDot from '@/components/ColourDot'
 
 function parseItemVariants(variantName) {
   if (!variantName) return { size: 'Free Size', color: null }
@@ -37,6 +38,12 @@ function parseItemVariants(variantName) {
     'XXL',
     '3XL',
     '4XL',
+    '2-3Y',
+    '4-5Y',
+    '6-7Y',
+    '8-9Y',
+    '10-11Y',
+    '12-13Y',
     'FREE SIZE',
     'OVERSIZED',
   ]
@@ -141,6 +148,7 @@ function CartItem({ item, onRemove, onQuantity, onClose }) {
           )}
           {color && (
             <span className="rounded-full bg-cream-deep px-2.5 py-0.5 text-[11px] font-semibold text-ink">
+              <ColourDot productId={item.id} variant={color} />
               {color}
             </span>
           )}

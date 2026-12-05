@@ -1,4 +1,5 @@
 import { getStoreContact } from '@/lib/storeContactServer'
+import ColourDot from '@/components/ColourDot'
 
 // Print-only receipt: hidden on screen, shown (and the rest of the page hidden)
 // when the customer uses "Print Receipt" / Save as PDF.
@@ -108,6 +109,7 @@ export default async function PrintReceipt({ order, items, address }) {
             <tr key={item.id || idx} className="border-b border-black/15">
               <td className="py-2.5 pr-2">{item.product_name}</td>
               <td className="py-2.5 pr-2 text-black/70">
+                <ColourDot productId={item.product_id} variant={item.variant_name} />
                 {item.variant_name && item.variant_name !== 'Default' ? item.variant_name : '—'}
               </td>
               <td className="py-2.5 text-center">{item.quantity}</td>

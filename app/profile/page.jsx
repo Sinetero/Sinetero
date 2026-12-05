@@ -65,6 +65,7 @@ export default async function CustomerProfilePage({ searchParams }) {
     .from('addresses')
     .select('*')
     .eq('user_id', currentUserId)
+    .eq('is_archived', false)
     .order('is_default', { ascending: false })
     .order('created_at', { ascending: false })
 

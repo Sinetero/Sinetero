@@ -112,7 +112,7 @@ export default async function AboutPage() {
   const [{ about, shipping }, products, categoryRows, live, site] = await Promise.all([
     readContent(supabase),
     supabase.from('products').select('id', { count: 'exact', head: true }).eq('is_active', true),
-    supabase.from('categories').select('*').order('created_at', { ascending: true }),
+    supabase.from('categories').select('*').order('created_at', { ascending: false }),
     getLiveValues(supabase),
     getStoreContact(),
   ])

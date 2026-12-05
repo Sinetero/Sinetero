@@ -19,6 +19,7 @@ import { syncOrderFromShiprocket } from '@/lib/shiprocketOrder'
 import { getShiprocketTrackingUrl } from '@/lib/shiprocket'
 import OrderDetailActions from './_components/OrderDetailActions'
 import PrintReceipt from './_components/PrintReceipt'
+import ColourDot from '@/components/ColourDot'
 
 // The title doubles as the suggested filename when the customer prints / saves
 // the receipt as PDF, so it carries the order number — but only for the owner.
@@ -529,7 +530,10 @@ export default async function CustomerOrderPage({ params }) {
                         </p>
                         <p className="text-xs text-gray-500 mt-1">
                           {item.variant_name && item.variant_name !== 'Default' && (
-                            <>{item.variant_name} &middot; </>
+                            <>
+                              <ColourDot productId={item.product_id} variant={item.variant_name} />
+                              {item.variant_name} &middot;{' '}
+                            </>
                           )}
                           Qty: {item.quantity}
                         </p>

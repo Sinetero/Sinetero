@@ -15,7 +15,6 @@ import {
   PackageCheck,
   Phone,
   Printer,
-  Save,
   ShoppingBag,
   Trash2,
   TriangleAlert,
@@ -30,18 +29,17 @@ import { ORDER_STATUS_OPTIONS, PAYMENT_STATUS_OPTIONS } from '@/components/admin
 import WhatsAppIcon from '@/components/WhatsAppIcon'
 import {
   deleteOrder,
-  updateDeliveryTracking,
   updateOrderStatus,
   updatePaymentStatus,
 } from '@/actions/admin/orders'
 import { useToast } from '@/context/ToastContext'
 import PackingSlip from './PackingSlip'
 import { ShiprocketPanel } from './ShiprocketPanel'
+import ColourDot from '@/components/ColourDot'
+import EditAddress from './EditAddress'
 
 const FAILED = 'Could not update the order. Please try again.'
 const CARD = 'rounded-3xl border border-cream-line bg-panel p-4 shadow-xs sm:p-5'
-const INPUT =
-  'w-full min-w-0 rounded-xl border border-cream-line bg-white px-4 text-sm font-semibold text-ink placeholder:font-medium placeholder:text-muted/70 focus:border-gold-bright focus:outline-none focus:ring-4 focus:ring-gold-bright/20'
 
 const STATUS = {
   pending: ['Pending', 'bg-gold text-ink'],
@@ -92,6 +90,36 @@ function Title({ icon: Icon, children, aside }) {
   )
 }
 
+// WhatsApp chat link with a ready message. Ten digit numbers are Indian and
+// need the country code; a leading 0 is dropped first.
+const whatsappLink = (number, text) => {
+  const digits = String(number || '')
+    .replace(/\D/g, '')
+    .replace(/^0+/, '')
+  if (digits.length < 10 || digits.length > 15) return ''
+  return `https://wa.me/${digits.length === 10 ? `91${digits}` : digits}?text=${encodeURIComponent(text)}`
+}
+
+// A phone number with the green WhatsApp logo. Clicking it opens a chat.
+function WhatsAppNumber({ number, text }) {
+  const href = whatsappLink(number, text)
+  if (!href) return <span className="break-all text-sm font-semibold text-ink">{number}</span>
+  return (
+    <a
+      href={href}
+      target="_blank"
+      rel="noopener noreferrer"
+      title={`WhatsApp ${number}`}
+      className="inline-flex min-w-0 items-center gap-1.5 break-all text-sm font-semibold text-ink hover:underline"
+    >
+      <span className="shrink-0" style={{ color: '#25D366' }}>
+        <WhatsAppIcon className="h-4 w-4" />
+      </span>
+      {number}
+    </a>
+  )
+}
+
 function CopyButton({ value, label, onCopy }) {
   return (
     <button
@@ -103,83 +131,6 @@ function CopyButton({ value, label, onCopy }) {
     >
       <Copy className="h-4 w-4" />
     </button>
-  )
-}
-
-function Tracking({ order, working, onSave }) {
-  const saved = {
-    courier_name: order.courier_name || '',
-    tracking_number: order.tracking_number || '',
-    tracking_url: order.tracking_url || '',
-    shipment_notes: order.shipment_notes || '',
-  }
-  const [form, setForm] = useState(saved)
-  const changed = Object.keys(saved).some((key) => form[key] !== saved[key])
-  const set = (key) => (event) => setForm({ ...form, [key]: event.target.value })
-
-  return (
-    <form
-      onSubmit={(event) => {
-        event.preventDefault()
-        onSave(form)
-      }}
-      className={CARD}
-    >
-      <Title icon={Truck}>Delivery tracking</Title>
-      <div className="grid gap-3 md:grid-cols-2">
-        {[
-          ['courier_name', 'Courier', 'Delhivery', 80],
-          ['tracking_number', 'Tracking number', 'AWB number', 80],
-        ].map(([key, label, placeholder, max]) => (
-          <label key={key} className="block">
-            <span className="mb-1.5 block text-xs font-extrabold text-ink">{label}</span>
-            <input
-              value={form[key]}
-              onChange={set(key)}
-              placeholder={placeholder}
-              maxLength={max}
-              className={`${INPUT} h-11`}
-            />
-          </label>
-        ))}
-        <label className="block md:col-span-2">
-          <span className="mb-1.5 block text-xs font-extrabold text-ink">Tracking link</span>
-          <input
-            type="url"
-            value={form.tracking_url}
-            onChange={set('tracking_url')}
-            placeholder="https://..."
-            maxLength={500}
-            className={`${INPUT} h-11`}
-          />
-        </label>
-        <label className="block md:col-span-2">
-          <span className="mb-1.5 block text-xs font-extrabold text-ink">
-            Private note (customers do not see it)
-          </span>
-          <textarea
-            value={form.shipment_notes}
-            onChange={set('shipment_notes')}
-            rows={2}
-            maxLength={1000}
-            className={`${INPUT} resize-y py-3`}
-          />
-        </label>
-      </div>
-      <div className="mt-3 flex flex-wrap items-center justify-end gap-3">
-        <p className="mr-auto text-xs text-muted">
-          The customer sees the tracking number and link on their order page.
-        </p>
-        <button
-          type="submit"
-          disabled={working || !changed}
-          className="flex h-11 items-center gap-2 rounded-xl bg-gold px-5 text-sm font-extrabold text-ink hover:bg-ink hover:text-white disabled:cursor-not-allowed disabled:opacity-50 disabled:hover:bg-gold disabled:hover:text-ink"
-        >
-          <Save className="h-4 w-4" />
-          Save Tracking
-        </button>
-      </div>
-    </form>
   )
 }
 
@@ -497,6 +448,7 @@ export function OrderDetail({ order, shiprocketReady = false }) {
                     </p>
                     <p className="mt-1 flex flex-wrap items-center gap-2">
                       <span className="rounded-lg bg-[#FFF0C7] px-2 py-0.5 text-xs font-extrabold text-ink">
+                        <ColourDot productId={item.product_id} variant={item.variant_name} />
                         {item.variant_name || 'Standard'}
                       </span>
                       <span className="text-xs text-muted">
@@ -551,21 +503,6 @@ export function OrderDetail({ order, shiprocketReady = false }) {
             </dl>
           </section>
 
-          <Tracking
-            // Starts again whenever the saved values change.
-            key={[
-              order.courier_name,
-              order.tracking_number,
-              order.tracking_url,
-              order.shipment_notes,
-            ].join('|')}
-            order={order}
-            working={working}
-            onSave={(fields) =>
-              run('tracking', () => updateDeliveryTracking(order.id, fields), 'Tracking saved.')
-            }
-          />
-
           {(shiprocketReady || order.shiprocket_order_id) && (
             <ShiprocketPanel
               orderId={order.id}
@@ -584,14 +521,22 @@ export function OrderDetail({ order, shiprocketReady = false }) {
           <section className={CARD}>
             <Title icon={User}>Customer</Title>
             <p className="break-words text-base font-extrabold text-ink">{name}</p>
-            {[email, phone].filter(Boolean).map((value) => (
-              <div key={value} className="mt-2 flex items-center gap-2">
+            {email && (
+              <div className="mt-2 flex items-center gap-2">
                 <span className="min-w-0 flex-1 break-all text-sm font-semibold text-ink">
-                  {value}
+                  {email}
                 </span>
-                <CopyButton value={value} label={value} onCopy={copy} />
+                <CopyButton value={email} label="email" onCopy={copy} />
               </div>
-            ))}
+            )}
+            {phone && (
+              <div className="mt-2 flex items-center gap-2">
+                <span className="min-w-0 flex-1">
+                  <WhatsAppNumber number={phone} text={hello} />
+                </span>
+                <CopyButton value={phone} label="phone number" onCopy={copy} />
+              </div>
+            )}
             <div className="mt-3 flex flex-wrap gap-2">
               {email && (
                 <a
@@ -604,16 +549,17 @@ export function OrderDetail({ order, shiprocketReady = false }) {
               )}
               {digits && (
                 <>
-                  {/* Ten digit numbers are Indian and need the country code. */}
-                  <a
-                    href={`https://wa.me/${digits.length === 10 ? `91${digits}` : digits}?text=${encodeURIComponent(hello)}`}
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    className={`${contact} bg-[#25D366] text-white hover:bg-[#1DAF54]`}
-                  >
-                    <WhatsAppIcon className="h-4 w-4" />
-                    WhatsApp
-                  </a>
+                  {whatsappLink(phone, hello) && (
+                    <a
+                      href={whatsappLink(phone, hello)}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className={`${contact} bg-[#25D366] text-white hover:bg-[#1DAF54]`}
+                    >
+                      <WhatsAppIcon className="h-4 w-4" />
+                      WhatsApp
+                    </a>
+                  )}
                   <a
                     href={`tel:${phone.replace(/[^\d+]/g, '')}`}
                     className={`${contact} border border-cream-line bg-white text-ink hover:border-ink`}
@@ -630,7 +576,16 @@ export function OrderDetail({ order, shiprocketReady = false }) {
             <Title
               icon={MapPin}
               aside={
-                address && <CopyButton value={addressText} label="address" onCopy={copy} />
+                <span className="flex items-center gap-2">
+                  {status !== 'delivered' && (
+                    <EditAddress
+                      orderId={order.id}
+                      address={address}
+                      booked={Boolean(order.shiprocket_order_id)}
+                    />
+                  )}
+                  {address && <CopyButton value={addressText} label="address" onCopy={copy} />}
+                </span>
               }
             >
               Shipping address
@@ -648,9 +603,12 @@ export function OrderDetail({ order, shiprocketReady = false }) {
                 )}
                 <br />
                 {address.city}, {address.state} {address.postal_code}
-                <br />
-                <span className="text-muted">
-                  {[address.phone, address.alternate_phone].filter(Boolean).join(', ')}
+                <span className="mt-2 flex flex-col items-start gap-1.5">
+                  {[...new Set([address.phone, address.alternate_phone].filter(Boolean))].map(
+                    (number) => (
+                      <WhatsAppNumber key={number} number={number} text={hello} />
+                    )
+                  )}
                 </span>
               </p>
             ) : (

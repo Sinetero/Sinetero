@@ -1,10 +1,9 @@
 'use client'
 
-import React, { useState } from 'react'
+import React, { useCallback, useState } from 'react'
 import { useCart } from '@/context/CartContext'
 import { useToast } from '@/context/ToastContext'
 import { useRouter } from 'next/navigation'
-import Link from 'next/link'
 import {
   Award,
   Check,
@@ -19,6 +18,7 @@ import {
   Zap,
 } from 'lucide-react'
 import SizeChartPopup from './SizeChartPopup'
+import SizeGuideModal from './SizeGuideModal'
 import { formatPrice } from '@/lib/store'
 
 const SIZE_GUIDE =
@@ -39,6 +39,7 @@ export default function ProductDetailActions({
   const [quantity, setQuantity] = useState(1)
   const [selectedSize, setSelectedSize] = useState('L')
   const [showSizeChart, setShowSizeChart] = useState(false)
+  const closeSizeChart = useCallback(() => setShowSizeChart(false), [])
   const [isWishlisted, setIsWishlisted] = useState(false)
   const [isAddedSuccess, setIsAddedSuccess] = useState(false)
 
@@ -161,7 +162,7 @@ export default function ProductDetailActions({
     return trimmed
   }
 
-  const CANONICAL_SIZE_ORDER = ['XS', 'S', 'M', 'L', 'XL', '2XL', 'XXL', '3XL', '4XL']
+  const CANONICAL_SIZE_ORDER = ['XS', 'S', 'M', 'L', 'XL', '2XL', 'XXL', '3XL', '4XL', '2-3Y', '4-5Y', '6-7Y', '8-9Y', '10-11Y', '12-13Y']
 
   // Extract clean available sizes (only S, M, L, XL - no color names)
   const availableSizes = React.useMemo(() => {
@@ -428,18 +429,14 @@ export default function ProductDetailActions({
           <p className="text-ink/70 md:text-lg">
             Size: <strong className="uppercase text-ink">{selectedSize}</strong>
           </p>
-          {hasSizeChart ? (
-            <button type="button" onClick={() => setShowSizeChart(true)} className={SIZE_GUIDE}>
-              <Ruler className="h-5 w-5" />
-              Size Guide
-            </button>
-          ) : (
-            // A new tab keeps the chosen size and quantity on this page.
-            <Link href="/size-guide" target="_blank" prefetch={false} className={SIZE_GUIDE}>
-              <Ruler className="h-5 w-5" />
-              Size Guide
-            </Link>
-          )}
+          <button
+            type="button"
+            onClick={() => setShowSizeChart(true)}
+            className={`${SIZE_GUIDE} cursor-pointer`}
+          >
+            <Ruler className="h-5 w-5" />
+            Size Guide
+          </button>
         </div>
 
         <div className="mt-3 flex flex-wrap items-center gap-2.5 sm:gap-3">
@@ -565,13 +562,16 @@ export default function ProductDetailActions({
         ))}
       </ul>
 
-      {hasSizeChart && (
+      {/* The product's own chart picture, otherwise the dashboard size table. */}
+      {hasSizeChart ? (
         <SizeChartPopup
           isOpen={showSizeChart}
-          onClose={() => setShowSizeChart(false)}
+          onClose={closeSizeChart}
           imageUrls={product.sizeChart.imageUrls}
           title={product.sizeChart.title || 'SINETERO Size Chart'}
         />
+      ) : (
+        showSizeChart && <SizeGuideModal guide={product.sizeGuide} onClose={closeSizeChart} />
       )}
     </div>
   )

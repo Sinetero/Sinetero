@@ -14,7 +14,7 @@ export default async function NewProductPage() {
   const { data: categories, error } = await admin.adminClient
     .from('categories')
     .select('*')
-    .order('name')
+    .order('created_at', { ascending: false })
   if (error) console.error('NewProductPage categories error:', error)
 
   return (

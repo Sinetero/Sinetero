@@ -12,7 +12,9 @@ import {
   Trash2,
   X,
 } from 'lucide-react'
+import Dropdown from '@/components/admin/Dropdown'
 import { createProduct, updateProduct } from '@/actions/products'
+import { AUDIENCES, sizesFor } from '@/lib/audience'
 import SmartImage from '@/components/SmartImage'
 import Overlay from '@/components/admin/Overlay'
 import { ImageKitUploadWidget } from '@/components/ImageKitUploadWidget'
@@ -123,6 +125,7 @@ export default function ProductForm({
   const [tab, setTab] = useState('details')
   const [name, setName] = useState(product?.name || '')
   const [categoryId, setCategoryId] = useState(product?.category_id || '')
+  const [audience, setAudience] = useState(product ? product.audience || 'unisex' : '')
   const [price, setPrice] = useState(product?.price?.toString() || '')
   const [mrp, setMrp] = useState(product?.oldPrice?.toString() || '')
   const [badge, setBadge] = useState(() => savedBadge(product?.badge))
@@ -147,6 +150,7 @@ export default function ProductForm({
   const missing = [
     [name.trim(), 'name'],
     [categoryId, 'category'],
+    [audience, 'who it is for'],
     [price, 'selling price'],
   ]
     .filter(([value]) => !value)
@@ -255,7 +259,7 @@ export default function ProductForm({
             <div data-tab="details" className={`space-y-4 ${panel('details')}`}>
               <div className={`${CARD} space-y-4`}>
                 <PanelTitle title="Basic details" />
-                <div className="grid gap-4 md:grid-cols-2">
+                <div className="grid gap-4 md:grid-cols-3">
                   <div>
                     <label htmlFor="product-name" className={LABEL}>
                       Product name
@@ -275,21 +279,35 @@ export default function ProductForm({
                     <label htmlFor="product-category" className={LABEL}>
                       Category
                     </label>
-                    <select
+                    <Dropdown
                       id="product-category"
                       name="category_id"
+                      label="Category"
                       required
                       value={categoryId}
-                      onChange={(e) => setCategoryId(e.target.value)}
-                      className={`${INPUT} h-12`}
-                    >
-                      <option value="">Select a category</option>
-                      {categoryList.map((c) => (
-                        <option key={c.id} value={c.id}>
-                          {c.name}
-                        </option>
-                      ))}
-                    </select>
+                      onChange={setCategoryId}
+                      options={[
+                        { value: '', label: 'Select a category' },
+                        ...categoryList.map((c) => ({ value: c.id, label: c.name })),
+                      ]}
+                    />
+                  </div>
+                  <div>
+                    <label htmlFor="product-audience" className={LABEL}>
+                      For
+                    </label>
+                    <Dropdown
+                      id="product-audience"
+                      name="audience"
+                      label="For"
+                      required
+                      value={audience}
+                      onChange={setAudience}
+                      options={[
+                        { value: '', label: 'Men, Women or Kids' },
+                        ...AUDIENCES.map(([value, label]) => ({ value, label })),
+                      ]}
+                    />
                   </div>
                 </div>
               </div>
@@ -343,8 +361,8 @@ export default function ProductForm({
                 )}
                 {!isEditing && (
                   <p className="text-sm text-muted">
-                    Sizes S, M, L, XL and XXL are created for each colour. You can change their stock
-                    later.
+                    Sizes {sizesFor(audience).join(', ')} are created for each colour. You can change
+                    their stock later.
                   </p>
                 )}
               </div>
@@ -561,21 +579,21 @@ export default function ProductForm({
                 <label htmlFor="product-badge" className={LABEL}>
                   Badge
                 </label>
-                <select
+                <Dropdown
                   id="product-badge"
                   name="badge"
+                  label="Badge"
                   value={badge}
-                  onChange={(e) => setBadge(e.target.value)}
-                  className={`${INPUT} h-12`}
-                >
-                  <option value="">No badge</option>
-                  {/* A badge typed in earlier stays selectable. */}
-                  {(badge && !BADGES.includes(badge) ? [badge, ...BADGES] : BADGES).map((value) => (
-                    <option key={value} value={value}>
-                      {value}
-                    </option>
-                  ))}
-                </select>
+                  onChange={setBadge}
+                  // A badge typed in earlier stays selectable.
+                  options={[
+                    { value: '', label: 'No badge' },
+                    ...(badge && !BADGES.includes(badge) ? [badge, ...BADGES] : BADGES).map((value) => ({
+                      value,
+                      label: value,
+                    })),
+                  ]}
+                />
               </div>
             </div>
           </aside>

@@ -222,10 +222,6 @@ export default async function AdminDashboardPage() {
     <div className="mx-auto max-w-[1500px] space-y-5 sm:space-y-6">
       {/* Welcome */}
       <section className="relative overflow-hidden rounded-3xl bg-ink p-6 text-white shadow-card sm:p-8">
-        <div
-          aria-hidden="true"
-          className="absolute -bottom-24 -right-14 h-56 w-56 rounded-full bg-gold/90"
-        />
         <div className="relative flex flex-col gap-5 lg:flex-row lg:items-center lg:justify-between">
           <div>
             <p className="text-xs font-bold uppercase tracking-[0.25em] text-gold-bright">{today}</p>

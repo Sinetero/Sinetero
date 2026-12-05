@@ -14,6 +14,7 @@ import {
   Trash2,
   X,
 } from 'lucide-react'
+import Dropdown from '@/components/admin/Dropdown'
 import SmartImage from '@/components/SmartImage'
 import Overlay from '@/components/admin/Overlay'
 import { deleteReview, setReviewApproval } from '@/actions/admin/reviews'
@@ -368,32 +369,26 @@ export default function ReviewList({ initialReviews = [], shownOnHome = false })
           />
         </div>
         <div className="grid grid-cols-2 gap-2 sm:flex">
-          <select
-            value={rating}
-            onChange={(e) => setRating(e.target.value)}
-            aria-label="Stars"
-            className={SELECT}
-          >
-            <option value="all">All stars</option>
-            {[5, 4, 3, 2, 1].map((value) => (
-              <option key={value} value={value}>
-                {value} star
-              </option>
-            ))}
-          </select>
-          <select
+          <Dropdown
+            label="Stars"
+            value={String(rating)}
+            onChange={setRating}
+            wrapperClassName="sm:w-36"
+            options={[
+              { value: 'all', label: 'All stars' },
+              ...[5, 4, 3, 2, 1].map((value) => ({ value: String(value), label: `${value} star` })),
+            ]}
+          />
+          <Dropdown
+            label="Product"
             value={product}
-            onChange={(e) => setProduct(e.target.value)}
-            aria-label="Product"
-            className={`${SELECT} sm:max-w-[240px]`}
-          >
-            <option value="all">All products</option>
-            {products.map(([id, name]) => (
-              <option key={id} value={id}>
-                {name}
-              </option>
-            ))}
-          </select>
+            onChange={setProduct}
+            wrapperClassName="sm:w-60"
+            options={[
+              { value: 'all', label: 'All products' },
+              ...products.map(([value, label]) => ({ value, label })),
+            ]}
+          />
         </div>
       </div>
 

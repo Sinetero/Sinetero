@@ -21,6 +21,7 @@ import {
   deleteGlobalFaq,
   updateGlobalFaqOrders,
 } from '@/actions/global_faqs'
+import Dropdown from '@/components/admin/Dropdown'
 import { useToast } from '@/context/ToastContext'
 import { FAQ_CATEGORIES, MAX_FAQ_ANSWER, MAX_FAQ_QUESTION } from '@/lib/faqCategories'
 
@@ -64,17 +65,18 @@ function FaqFields({ faq }) {
           className={`${INPUT} resize-y py-3 leading-relaxed`}
         />
       </label>
-      <label className="block sm:max-w-xs">
+      <div className="sm:max-w-xs">
         <span className="mb-2 block text-sm font-extrabold text-ink">Category</span>
-        <select name="category" defaultValue={faq?.category || ''} className={`${INPUT} h-12`}>
-          <option value="">All Questions only</option>
-          {FAQ_CATEGORIES.map(([key, label]) => (
-            <option key={key} value={key}>
-              {label}
-            </option>
-          ))}
-        </select>
-      </label>
+        <Dropdown
+          label="Category"
+          name="category"
+          defaultValue={faq?.category || ''}
+          options={[
+            { value: '', label: 'All Questions only' },
+            ...FAQ_CATEGORIES.map(([value, label]) => ({ value, label })),
+          ]}
+        />
+      </div>
     </div>
   )
 }
@@ -114,7 +116,7 @@ export function GlobalFaqsEditor({ initialFaqs }) {
     run('new', async () => {
       const res = await addGlobalFaq(formData)
       if (!res.success || !res.data) return showToast(res.error || FAILED, 'error')
-      setFaqs((current) => [...current, res.data])
+      setFaqs((current) => [res.data, ...current])
       setIsAdding(false)
       showToast('Question added to your website.', 'success')
     })

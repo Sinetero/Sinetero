@@ -13,8 +13,8 @@ export default async function CategoriesPage() {
   if (admin.ok === false) redirect('/admin/login')
 
   const [categories, products, settings] = await Promise.all([
-    // Oldest first: the home page shows them in this order.
-    admin.adminClient.from('categories').select('*').order('created_at', { ascending: true }),
+    // Newest first, the same order the store shows them in.
+    admin.adminClient.from('categories').select('*').order('created_at', { ascending: false }),
     admin.adminClient.from('products').select('category_id, is_active'),
     admin.adminClient
       .from('settings')

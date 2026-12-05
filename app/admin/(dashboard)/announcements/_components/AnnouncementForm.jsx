@@ -22,6 +22,7 @@ import {
   Wand2,
   Zap,
 } from 'lucide-react'
+import Dropdown from '@/components/admin/Dropdown'
 import { DEFAULT_COUPON_TICKER, DEFAULT_TICKER_ITEMS } from '@/lib/announcements'
 import { saveAnnouncementsConfig } from '@/actions/admin/announcements'
 import { LIVE_TOKENS, fillLiveText } from '@/lib/liveText'
@@ -238,7 +239,6 @@ export function AnnouncementForm({ initialConfig, availableCoupons = [], liveVal
   const addItem = () => {
     touch()
     setItems((current) => [
-      ...current,
       {
         id: `item-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
         badge: '',
@@ -247,6 +247,7 @@ export function AnnouncementForm({ initialConfig, availableCoupons = [], liveVal
         text: '',
         is_active: true,
       },
+      ...current,
     ])
   }
 
@@ -397,23 +398,22 @@ export function AnnouncementForm({ initialConfig, availableCoupons = [], liveVal
 
           <div className="mt-4 grid items-start gap-5 xl:grid-cols-[minmax(0,360px)_minmax(0,1fr)]">
             <div className="rounded-2xl border border-cream-line bg-cream p-4">
-              <label className="block">
+              <div>
                 <span className={LABEL}>Pick a coupon</span>
-                <select
+                <Dropdown
+                  label="Pick a coupon"
                   value={coupon.coupon_code || ''}
-                  onChange={(e) => chooseCoupon(e.target.value)}
-                  className={INPUT}
-                >
-                  <option value="">Choose a coupon</option>
-                  {availableCoupons.map((c) => (
-                    <option key={c.id} value={c.code}>
-                      {c.code} ({c.type === 'percentage' ? `${c.value}% off` : `₹${c.value} off`}
-                      {c.is_active ? '' : ', inactive'})
-                    </option>
-                  ))}
-                  <option value="CUSTOM">Type my own</option>
-                </select>
-              </label>
+                  onChange={chooseCoupon}
+                  options={[
+                    { value: '', label: 'Choose a coupon' },
+                    ...availableCoupons.map((c) => {
+                      const off = c.type === 'percentage' ? `${c.value}% off` : `₹${c.value} off`
+                      return { value: c.code, label: `${c.code} (${off}${c.is_active ? '' : ', inactive'})` }
+                    }),
+                    { value: 'CUSTOM', label: 'Type my own' },
+                  ]}
+                />
+              </div>
               {availableCoupons.length === 0 && (
                 <p className="mt-3 text-xs font-semibold text-[#9A6400]">
                   No coupons yet. Create one in Manage Coupons first.
